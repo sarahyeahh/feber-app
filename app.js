@@ -1,0 +1,407 @@
+// ===== Konfiguration: byt ut mot era värden (Supabase > Project Settings > API) =====
+// Använd anon public-nyckeln. Lägg aldrig in service_role-nyckeln här.
+const SUPABASE_URL = "https://omcscpfuchezmqmhxvbc.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_CDcUUGTn8J-6brknh_pbgw_qWXjoKhq";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ===== Läkemedel =====
+const MEDS = {
+  "Alvedon": { forms: ["Tablett", "Flytande", "Supp"], suppMg: [60, 125] },
+  "Ipren":   { forms: ["Flytande", "Supp"], suppMg: [60, 125] },
+  "Microlax":{ forms: ["Klyster"] }
+};
+const GIVERS = ["Jag", "David"];
+
+// ===== Tillstånd (speglar databasen) =====
+let kids = ["Barn 1", "Barn 2"];
+let intervals = { "Alvedon": 4, "Ipren": 6, "Microlax": null };
+let settingsId = 1;
+let events = [];
+let state = { kid: -1, page: "main" };
+let sel = { med: null, form: null, dose: null, ml: 0, giver: 0 };
+let timeTouched = { fever: false, med: false };
+let editingId = null;
+let lastSaved = null;
+let toastTimer, channel;
+
+// ===== Hjälpfunktioner =====
+const fmtTime = d => d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+const fmtFever = v => Number(v).toFixed(1).replace(".", ",");
+const fmtMl = v => String(v).replace(".", ",") + " ml";
+const clean = s => String(s).replace(/[<>"&]/g, "");
+const esc = s => clean(s);
+const dayWord = d => d.toDateString() === new Date().toDateString() ? "idag" : "igår";
+function ago(d) {
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < 1) return "nu";
+  if (m < 60) return `för ${m} min sedan`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `för ${h} tim ${r} min sedan` : `för ${h} tim sedan`;
+}
+function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function resolveTime(w) {
+  const v = document.getElementById("time_" + w).value || nowHHMM();
+  const [h, m] = v.split(":").map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  if (d > new Date(Date.now() + 60000)) d.setDate(d.getDate() - 1);
+  return d;
+}
+function updateTimeHints() {
+  ["fever", "med"].forEach(w => {
+    const inp = document.getElementById("time_" + w);
+    if (!timeTouched[w]) inp.value = nowHHMM();
+    const d = resolveTime(w);
+    document.getElementById("hint_" + w).textContent = dayWord(d) + " kl " + fmtTime(d) + " (" + ago(d) + ")";
+  });
+}
+function onTimeInput(w) { timeTouched[w] = true; updateTimeHints(); }
+function setNow(w) { timeTouched[w] = false; updateTimeHints(); }
+const toLocalInput = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+function toast(msg, undo) {
+  const t = document.getElementById("toast");
+  t.innerHTML = "<span>" + esc(msg) + "</span>";
+  if (undo) {
+    const b = document.createElement("button");
+    b.textContent = "Ångra";
+    b.onclick = () => { t.classList.add("hidden"); undo(); };
+    t.appendChild(b);
+  }
+  t.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add("hidden"), 5000);
+  try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+}
+
+// ===== Inloggning med e-post och lösenord =====
+async function signIn() {
+  const email = document.getElementById("loginEmail").value.trim();
+  const password = document.getElementById("loginPassword").value;
+  const msg = document.getElementById("loginMsg");
+  if (!email || !password) { msg.textContent = "Skriv in e-post och lösenord."; return; }
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    msg.textContent = "Det gick inte att logga in. Kontrollera uppgifterna.";
+    return;
+  }
+  document.getElementById("loginPassword").value = "";
+}
+async function signOut() {
+  await sb.auth.signOut();
+}
+sb.auth.onAuthStateChange((_event, session) => {
+  if (session) showApp(); else showLogin();
+});
+function showLogin() {
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("login").classList.remove("hidden");
+}
+async function showApp() {
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  await loadAll();
+  subscribe();
+}
+
+// ===== Data: läsa, spara och synka =====
+function toLocal(r) {
+  return { id: r.id, kid: r.kid, kind: r.kind, value: r.value === null ? null : Number(r.value), name: r.name, form: r.form, dose: r.dose, giver: r.giver, issue: r.issue, counts: r.counts, edited: r.edited, at: new Date(r.at) };
+}
+async function loadAll() {
+  const [evRes, stRes] = await Promise.all([
+    sb.from("events").select("*").order("at", { ascending: false }).limit(1000),
+    sb.from("settings").select("*").eq("id", 1).single()
+  ]);
+  if (evRes.error || stRes.error) {
+    toast("Kunde inte hämta data. Kontrollera att kontot är med i familjen.");
+    return;
+  }
+  events = evRes.data.map(toLocal);
+  if (stRes.data) {
+    kids = stRes.data.kid_names;
+    intervals = stRes.data.intervals;
+    settingsId = stRes.data.id;
+  }
+  renderAll();
+}
+async function loadEvents() {
+  const { data, error } = await sb.from("events").select("*").order("at", { ascending: false }).limit(1000);
+  if (error) { toast("Kunde inte uppdatera: " + error.message); return; }
+  events = data.map(toLocal);
+  renderAll();
+}
+function subscribe() {
+  if (channel) return;
+  channel = sb.channel("familj")
+    .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => loadEvents())
+    .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, () => loadAll())
+    .subscribe();
+}
+async function insertEvent(row) {
+  const { data, error } = await sb.from("events").insert(row).select().single();
+  if (error) { toast("Kunde inte spara: " + error.message); return null; }
+  await loadEvents();
+  return data;
+}
+async function deleteEvent(id) {
+  const { error } = await sb.from("events").delete().eq("id", id);
+  if (error) { toast("Kunde inte ta bort: " + error.message); return; }
+  await loadEvents();
+}
+async function saveSettings(patch) {
+  const { error } = await sb.from("settings").update(patch).eq("id", settingsId);
+  if (error) { toast("Kunde inte spara inställningen: " + error.message); return; }
+  await loadAll();
+}
+
+// ===== Feber =====
+function lastFever(k) { return events.filter(e => e.kind === "fever" && e.kid === k).sort((a, b) => b.at - a.at)[0]; }
+function stepFever(d) {
+  const el = document.getElementById("feverValue");
+  let v = parseFloat(el.value.replace(",", "."));
+  if (isNaN(v)) {
+    const last = lastFever(state.kid);
+    v = last ? last.value : 37.0;
+  } else v = Math.round((v + d) * 10) / 10;
+  el.value = fmtFever(v);
+}
+async function logFever() {
+  const hint = document.getElementById("hint_fever");
+  const v = parseFloat(document.getElementById("feverValue").value.replace(",", "."));
+  if (isNaN(v) || v < 30 || v > 45) { hint.textContent = "Skriv in en temperatur, till exempel 37,8."; return; }
+  const k = state.kid;
+  const saved = await insertEvent({ kid: k, kind: "fever", value: v, at: resolveTime("fever").toISOString() });
+  if (!saved) return;
+  lastSaved = saved.id;
+  document.getElementById("feverValue").value = "";
+  timeTouched.fever = false;
+  renderAll();
+  toast(`Feber ${fmtFever(v)} °C sparad för ${kids[k]}`, () => deleteEvent(saved.id));
+}
+
+// ===== Medicin =====
+function lastMed(k, n) {
+  return events.filter(e => e.kind === "med" && e.kid === k && e.name === n && e.counts !== false).sort((a, b) => b.at - a.at)[0];
+}
+function lastAny(k, n) { return events.filter(e => e.kind === "med" && e.kid === k && e.name === n).sort((a, b) => b.at - a.at)[0]; }
+function nextInfo(k, n) {
+  const iv = intervals[n], last = lastMed(k, n);
+  if (!iv) return { text: "Intervall ej ifyllt", cls: "none" };
+  if (!last) return { text: "Ej given", cls: "none" };
+  const next = new Date(last.at.getTime() + iv * 3600000);
+  if (next <= new Date()) return { text: "Kan ges nu", cls: "ok", ready: true, next, last };
+  return { text: "Tidigast kl " + fmtTime(next), cls: "wait", next, last };
+}
+function chips(id, items, s, fn) {
+  const c = document.getElementById(id); c.innerHTML = "";
+  items.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (s === i ? " sel" : "");
+    b.textContent = t;
+    b.onclick = () => fn(i);
+    c.appendChild(b);
+  });
+}
+function renderChips() {
+  const names = Object.keys(MEDS);
+  chips("medChips", names, names.indexOf(sel.med), i => {
+    sel.med = names[i];
+    const f = MEDS[sel.med].forms;
+    sel.form = f.length === 1 ? f[0] : null;
+    sel.dose = sel.form === "Klyster" ? "1 tub" : null;
+    sel.ml = 0; renderChips(); renderDose();
+  });
+  const forms = sel.med ? MEDS[sel.med].forms : [];
+  chips("formChips", forms, forms.indexOf(sel.form), i => {
+    sel.form = forms[i]; sel.dose = sel.form === "Klyster" ? "1 tub" : null; sel.ml = 0;
+    renderChips(); renderDose();
+  });
+  chips("giverChips", GIVERS, sel.giver, i => { sel.giver = i; renderChips(); });
+}
+function pickDose(v) { sel.dose = v; renderDose(); }
+function stepMl(d) {
+  sel.ml = Math.min(15, Math.max(0, Math.round((sel.ml + d) * 10) / 10));
+  sel.dose = sel.ml > 0 ? fmtMl(sel.ml) : null;
+  document.getElementById("mlVal").textContent = fmtMl(sel.ml);
+}
+function renderDose() {
+  const c = document.getElementById("doseArea");
+  if (!sel.med || !sel.form) { c.innerHTML = '<div class="note">Välj läkemedel och form för att ange dos.</div>'; return; }
+  if (sel.form === "Supp") {
+    c.innerHTML = '<label>Styrka</label><div class="row">' + MEDS[sel.med].suppMg.map(mg =>
+      `<button class="chip ${sel.dose === mg + " mg" ? "sel" : ""}" onclick="pickDose('${mg} mg')">${mg} mg</button>`).join("") + "</div>";
+  } else if (sel.form === "Flytande") {
+    c.innerHTML = `<label>Mängd (0 till 15 ml)</label><div class="stepper"><button class="stepbtn" onclick="stepMl(-0.5)">-0,5</button><div class="big" id="mlVal">${fmtMl(sel.ml)}</div><button class="stepbtn" onclick="stepMl(0.5)">+0,5</button></div>`;
+  } else if (sel.form === "Klyster") {
+    c.innerHTML = '<div class="note">Dos: 1 tub</div>';
+  } else {
+    c.innerHTML = '<label>Dos (skriv från förpackningen)</label><input id="doseText" placeholder="till exempel 1 tablett">';
+    document.getElementById("doseText").oninput = e => { sel.dose = clean(e.target.value.trim()) || null; };
+  }
+}
+async function logMed() {
+  const hint = document.getElementById("hint_med");
+  if (!sel.med) { hint.textContent = "Välj läkemedel först."; return; }
+  if (!sel.form) { hint.textContent = "Välj form."; return; }
+  if (!sel.dose) { hint.textContent = "Välj styrka eller mängd."; return; }
+  const k = state.kid;
+  const saved = await insertEvent({ kid: k, kind: "med", name: sel.med, form: sel.form, dose: sel.dose, giver: GIVERS[sel.giver], counts: true, at: resolveTime("med").toISOString() });
+  if (!saved) return;
+  lastSaved = saved.id;
+  timeTouched.med = false;
+  sel.med = null; sel.form = null; sel.dose = null; sel.ml = 0;
+  renderChips(); renderDose(); renderAll();
+  toast(`${saved.name} ${saved.dose} sparad för ${kids[k]}`, () => deleteEvent(saved.id));
+}
+
+// ===== Ändra och ta bort =====
+function openEdit(id) {
+  const e = events.find(x => x.id === id);
+  if (!e) return;
+  editingId = id;
+  const isFever = e.kind === "fever";
+  const issue = e.form === "Supp" || e.form === "Klyster" ? "Kom ut" : "Kräktes upp";
+  document.getElementById("modalBody").innerHTML =
+    `<h2 style="margin:0 0 6px;font-size:20px">${isFever ? "Ändra feber" : "Ändra " + esc(e.name)}</h2>` +
+    (isFever
+      ? `<label>Temperatur (°C)</label><input id="ed_val" inputmode="decimal" value="${fmtFever(e.value)}">`
+      : `<label>Dos</label><input id="ed_val" value="${esc(e.dose)}">
+         <label>Given av</label><select id="ed_giver">${GIVERS.map(g => `<option ${g === e.giver ? "selected" : ""}>${g}</option>`).join("")}</select>
+         <label>Hände något med dosen?</label><select id="ed_issue"><option value="">Nej</option><option value="${issue}" ${e.issue ? "selected" : ""}>${issue}</option></select>
+         <label>Räknas i nedräkningen?</label><select id="ed_counts"><option value="1">Ja, räkna som given</option><option value="0" ${e.counts === false ? "selected" : ""}>Nej, räkna inte</option></select>`) +
+    `<label>Datum och klockslag</label><input id="ed_time" type="datetime-local" value="${toLocalInput(e.at)}">
+     <button class="primary" onclick="saveEdit()">Spara ändring</button>
+     <button class="primary danger" onclick="confirmDelete()">Ta bort</button>
+     <button class="primary ghost" onclick="closeModal()">Avbryt</button>`;
+  document.getElementById("modal").classList.remove("hidden");
+}
+function closeModal() { document.getElementById("modal").classList.add("hidden"); editingId = null; }
+async function saveEdit() {
+  const e = events.find(x => x.id === editingId);
+  if (!e) return;
+  const v = document.getElementById("ed_val").value.trim();
+  const t = new Date(document.getElementById("ed_time").value);
+  if (isNaN(t)) return;
+  const patch = { at: t.toISOString(), edited: true };
+  if (e.kind === "fever") {
+    const n = parseFloat(v.replace(",", "."));
+    if (isNaN(n) || n < 30 || n > 45) { toast("Temperaturen måste vara mellan 30 och 45."); return; }
+    patch.value = n;
+  } else {
+    if (!v) return;
+    patch.dose = clean(v);
+    patch.giver = document.getElementById("ed_giver").value;
+    patch.issue = document.getElementById("ed_issue").value || null;
+    patch.counts = document.getElementById("ed_counts").value === "1";
+  }
+  const { error } = await sb.from("events").update(patch).eq("id", e.id);
+  if (error) { toast("Kunde inte spara ändringen: " + error.message); return; }
+  closeModal();
+  await loadEvents();
+  toast("Ändringen är sparad");
+}
+function confirmDelete() {
+  const e = events.find(x => x.id === editingId);
+  if (!e) return;
+  const copy = { kid: e.kid, kind: e.kind, value: e.value, name: e.name, form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts, at: e.at.toISOString() };
+  const id = e.id;
+  closeModal();
+  deleteEvent(id).then(() => toast("Händelsen är borttagen", async () => { await insertEvent(copy); }));
+}
+
+// ===== Vyer =====
+function medRow(k, n, full) {
+  const last = lastMed(k, n), i = nextInfo(k, n), any = lastAny(k, n);
+  const meta = last ? `${ago(last.at)} (${fmtTime(last.at)})${full ? `, ${esc(last.dose)}, av ${esc(last.giver)}` : `, av ${esc(last.giver)}`}` : "Inte given";
+  const obs = any && any.issue ? `<div class="med-meta warnt">Obs: ${esc(any.issue.toLowerCase())} kl ${fmtTime(any.at)}${any.counts === false ? ", räknas inte" : ", räknas som given"}</div>` : "";
+  return `<div class="status"><div><div class="med-name">${n}</div><div class="med-meta">${meta}</div>${obs}</div><span class="badge ${i.cls}">${i.text}</span></div>`;
+}
+function renderBanner() {
+  const items = [];
+  kids.forEach((kid, k) => Object.keys(MEDS).forEach(n => {
+    const i = nextInfo(k, n);
+    if (!i.next) return;
+    if (i.ready && Date.now() - i.last.at < 86400000) items.push({ ready: true, t: i.next, h: `${esc(n)}, ${esc(kid)}: kan ges nu (senast kl ${fmtTime(i.last.at)})` });
+    else if (!i.ready) items.push({ ready: false, t: i.next, h: `${esc(n)}, ${esc(kid)}: tidigast kl ${fmtTime(i.next)}` });
+  }));
+  items.sort((a, b) => (b.ready - a.ready) || (a.t - b.t));
+  document.getElementById("alerts").innerHTML = items.map(i => `<div class="bi ${i.ready ? "ready" : "wait"}">${i.h}</div>`).join("");
+}
+function renderTabs() {
+  const el = document.getElementById("kidTabs"); el.innerHTML = "";
+  kids.forEach((k, i) => {
+    const b = document.createElement("button");
+    b.className = "kid-btn" + (state.kid === i ? " active" : "");
+    b.textContent = k;
+    b.onclick = () => { state.kid = i; state.page = "main"; renderAll(); };
+    el.appendChild(b);
+  });
+  const a = document.createElement("button");
+  a.className = "kid-btn all" + (state.kid === -1 ? " active" : "");
+  a.textContent = "Båda";
+  a.onclick = () => { state.kid = -1; state.page = "main"; renderAll(); };
+  el.appendChild(a);
+}
+function renderOverview() {
+  const el = document.getElementById("overview"); el.innerHTML = "";
+  kids.forEach((kid, i) => {
+    const lf = lastFever(i), card = document.createElement("div");
+    card.className = "card"; card.style.cursor = "pointer";
+    card.innerHTML = `<h2>${esc(kid)}</h2><div class="med-meta">Senaste feber: ${lf ? fmtFever(lf.value) + " °C, " + ago(lf.at) : "ingen"}</div>` +
+      Object.keys(MEDS).map(n => medRow(i, n, false)).join("");
+    card.onclick = () => { state.kid = i; renderAll(); };
+    el.appendChild(card);
+  });
+}
+function renderKid() {
+  const k = state.kid;
+  document.getElementById("statusList").innerHTML = Object.keys(MEDS).map(n => medRow(k, n, true)).join("");
+  const ev = events.filter(e => e.kid === k).sort((a, b) => b.at - a.at);
+  const tl = document.getElementById("timeline");
+  tl.innerHTML = ev.length ? ev.map(e => {
+    const text = e.kind === "fever"
+      ? `Feber ${fmtFever(e.value)} °C`
+      : `${esc(e.name)} ${esc(e.dose)}, ${esc(e.form.toLowerCase())}, av ${esc(e.giver)}`;
+    const tags = (e.edited ? ' <span class="tag">(ändrad)</span>' : "") +
+      (e.issue ? ` <span class="tag warnt">(${esc(e.issue.toLowerCase())}${e.counts === false ? ", räknas inte" : ""})</span>` : "");
+    const day = dayWord(e.at) === "idag" ? "" : "igår ";
+    return `<li class="${e.id === lastSaved ? "flash" : ""}" data-id="${e.id}"><span class="tag">${day}${fmtTime(e.at)}</span> &nbsp;${text}${tags}</li>`;
+  }).join("") : '<li class="tag">Inga händelser ännu</li>';
+  tl.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openEdit(li.dataset.id));
+}
+function renderSettings() {
+  document.getElementById("kidNames").innerHTML = kids.map((nm, i) =>
+    `<label>Barn ${i + 1}</label><input maxlength="20" value="${esc(nm)}" onchange="changeName(${i}, this.value)">`).join("");
+  document.getElementById("intervals").innerHTML = Object.keys(MEDS).map(n =>
+    `<label>${n}</label><input inputmode="decimal" placeholder="timmar" value="${intervals[n] == null ? "" : String(intervals[n]).replace(".", ",")}" onchange="changeInterval('${n}', this.value)">`).join("");
+}
+function changeName(i, v) {
+  const next = [...kids];
+  next[i] = clean(v.trim()).slice(0, 20) || "Barn " + (i + 1);
+  saveSettings({ kid_names: next });
+}
+function changeInterval(n, v) {
+  const next = { ...intervals, [n]: parseFloat(String(v).replace(",", ".")) || null };
+  saveSettings({ intervals: next });
+}
+function showPage(p) { state.page = p; renderAll(); }
+function renderTop() {
+  const onSettings = state.page === "settings";
+  document.getElementById("settingsView").classList.toggle("hidden", !onSettings);
+  document.getElementById("overview").classList.toggle("hidden", onSettings || state.kid !== -1);
+  document.getElementById("kidView").classList.toggle("hidden", onSettings || state.kid < 0);
+  return onSettings;
+}
+function renderAll() {
+  if (document.getElementById("app").classList.contains("hidden")) return;
+  const onSettings = renderTop();
+  renderTabs();
+  renderBanner();
+  if (onSettings) renderSettings();
+  else if (state.kid === -1) renderOverview();
+  else { renderChips(); renderKid(); updateTimeHints(); }
+}
+
+renderDose();
+setInterval(renderAll, 30000);
