@@ -60,6 +60,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 .sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:90vh;overflow:auto}
 @keyframes fl{from{background:rgba(46,158,106,.4)}to{background:transparent}}
 .flash{animation:fl 2.5s ease-out}
+.avatar{width:36px;height:36px;border-radius:999px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 auto;cursor:pointer;user-select:none}
 .hidden{display:none!important}
 </style>
 </head>
@@ -79,7 +80,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="hdr"><h1>Feber och medicin</h1><button class="chip" onclick="showPage('settings')">Inställningar</button></div>
+    <div class="hdr"><h1>Feber och medicin</h1><div style="display:flex;gap:8px;align-items:center"><div id="whoAvatar" class="avatar"></div><button class="chip" onclick="showPage('settings')">Inställningar</button></div></div>
     <div class="kids" id="kidTabs"></div>
   </header>
   <main>
