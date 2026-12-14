@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Feber och medicin</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#6b7385;--accent:#3b6fd8;--warn:#d9822b;--ok:#2e9e6a;--bad:#c94242;--border:#e2e5ec;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root{--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0px)}
+header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--border);padding:12px 16px;z-index:5}
+.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+h1{font-size:18px;margin:0}
+.kids{display:flex;gap:8px}
+.kid-btn{flex:1;padding:14px 8px;font-size:18px;font-weight:600;border:2px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);cursor:pointer}
+.kid-btn.active{border-color:var(--accent);background:var(--accent);color:#fff}
+.kid-btn.all{flex:0 0 auto;font-size:15px}
+main{padding:14px 16px 90px;max-width:560px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font-family:inherit}
+button.chip{padding:12px 14px;font-size:16px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
+button.chip.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+button.stepbtn{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 2px 0 rgba(0,0,0,.25);width:72px;height:58px;font-size:22px;flex:0 0 auto;border-radius:12px;border:none;cursor:pointer}
+button.stepbtn:active{transform:translateY(2px);box-shadow:none}
+button.primary{width:100%;padding:16px;font-size:18px;font-weight:700;border:none;border-radius:14px;background:var(--accent);color:#fff;cursor:pointer;margin-top:10px}
+button.danger{background:var(--bad)}
+button.ghost{background:var(--bg);color:var(--text);border:1px solid var(--border)}
+input,select{width:100%;padding:12px;font-size:17px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);margin-top:6px}
+label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
+.stepper{display:flex;gap:8px;align-items:center;margin-top:6px}
+.stepper input{text-align:center;font-size:30px;font-weight:700;margin-top:0}
+.big{flex:1;text-align:center;font-size:26px;font-weight:700}
+.timebox{display:flex;gap:8px;align-items:center;margin-top:6px}
+.timebox input{margin-top:0;flex:1;font-size:22px}
+.timebox button.chip{flex:0 0 auto;height:48px}
+.status{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:8px}
+.status:last-child{border-bottom:none}
+.med-name{font-weight:600}
+.med-meta{font-size:13px;color:var(--muted)}
+.warnt{color:var(--warn);font-weight:700}
+.badge{font-size:13px;font-weight:700;padding:6px 10px;border-radius:999px;white-space:nowrap}
+.badge.ok{background:rgba(46,158,106,.15);color:var(--ok)}
+.badge.wait{background:rgba(217,130,43,.15);color:var(--warn)}
+.badge.none{background:var(--bg);color:var(--muted)}
+.timeline{padding:0;margin:0}
+.timeline li{list-style:none;padding:12px 6px;border-bottom:1px solid var(--border);font-size:15px;cursor:pointer;border-radius:8px}
+.tag{font-size:12px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+.help{background:rgba(217,130,43,.12);border:1px solid var(--warn);border-radius:12px;padding:12px;font-size:14px;margin-top:6px}
+.bi{padding:12px 14px;border-radius:12px;margin-bottom:8px;font-weight:600}
+.bi.ready{background:var(--ok);color:#fff;font-size:17px}
+.bi.wait{background:rgba(217,130,43,.15);color:var(--warn);font-size:15px}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:14px 16px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:20;font-weight:600;max-width:528px;margin:0 auto}
+.toast button{background:none;border:none;color:inherit;text-decoration:underline;font-size:16px;font-weight:700;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:90vh;overflow:auto}
+@keyframes fl{from{background:rgba(46,158,106,.4)}to{background:transparent}}
+.flash{animation:fl 2.5s ease-out}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden" style="max-width:420px;margin:40px auto;padding:0 16px">
+  <div class="card">
+    <h2>Logga in</h2>
+    <label>E-post</label>
+    <input id="loginEmail" type="email" autocomplete="username" inputmode="email">
+    <label>Lösenord</label>
+    <input id="loginPassword" type="password" autocomplete="current-password">
+    <button class="primary" onclick="signIn()">Logga in</button>
+    <div class="note" id="loginMsg">Ni loggar bara in en gång per telefon. Lösenordet ligger i er lösenordshanterare.</div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="hdr"><h1>Feber och medicin</h1><button class="chip" onclick="showPage('settings')">Inställningar</button></div>
+    <div class="kids" id="kidTabs"></div>
+  </header>
+  <main>
+    <div id="alerts"></div>
+
+    <section id="overview"></section>
+
+    <section id="kidView" class="hidden">
+      <div class="card">
+        <h2>Logga feber</h2>
+        <label>Temperatur (°C)</label>
+        <div class="stepper">
+          <button class="stepbtn" onclick="stepFever(-0.1)">-0,1</button>
+          <input id="feverValue" type="text" inputmode="decimal" placeholder="37,8">
+          <button class="stepbtn" onclick="stepFever(0.1)">+0,1</button>
+        </div>
+        <label>Klockslag</label>
+        <div class="timebox"><input id="time_fever" type="time" oninput="onTimeInput('fever')"><button class="chip" onclick="setNow('fever')">Nu</button></div>
+        <div class="note" id="hint_fever"></div>
+        <button class="primary" onclick="logFever()">Spara feber</button>
+      </div>
+
+      <div class="card">
+        <h2>Logga medicin</h2>
+        <label>Läkemedel</label><div class="row" id="medChips"></div>
+        <label>Form</label><div class="row" id="formChips"></div>
+        <div id="doseArea"></div>
+        <label>Klockslag</label>
+        <div class="timebox"><input id="time_med" type="time" oninput="onTimeInput('med')"><button class="chip" onclick="setNow('med')">Nu</button></div>
+        <label>Given av</label><div class="row" id="giverChips"></div>
+        <div class="note" id="hint_med"></div>
+        <button class="primary" onclick="logMed()">Spara medicin</button>
+      </div>
+
+      <div class="card"><h2>Status just nu</h2><div id="statusList"></div></div>
+
+      <div class="card">
+        <h2>Tidslinje</h2>
+        <div class="note" style="margin:0 0 6px">Tryck på en rad för att ändra eller ta bort.</div>
+        <ul class="timeline" id="timeline"></ul>
+      </div>
+    </section>
+
+    <section id="settingsView" class="hidden">
+      <div class="card">
+        <h2>Barnens namn</h2>
+        <div id="kidNames"></div>
+        <div class="note">Använd gärna förnamn eller smeknamn. Namnen syns för er båda.</div>
+      </div>
+      <div class="card">
+        <h2>Intervall enligt förpackningen (timmar)</h2>
+        <div id="intervals"></div>
+        <div class="note">Kontrollera mot bipacksedeln. Tomt fält betyder att ingen nedräkning visas.</div>
+      </div>
+      <div class="card">
+        <h2>Konto</h2>
+        <button class="primary ghost" onclick="showPage('main')">Tillbaka</button>
+        <button class="primary ghost" onclick="signOut()">Logga ut</button>
+      </div>
+    </section>
+
+    <div class="help">Vid hög feber, om barnet blir sämre, eller vid feber hos ett barn under tre månader: ring 1177 eller kontakta vården direkt.</div>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"><div class="sheet" id="modalBody"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
