@@ -114,7 +114,8 @@ async function loadAll() {
     sb.from("settings").select("*").eq("id", 1).single()
   ]);
   if (evRes.error || stRes.error) {
-    toast("Kunde inte hämta data. Kontrollera att kontot är med i familjen.");
+    const err = evRes.error || stRes.error;
+    toast("Fel: " + err.message + (err.code ? " (kod: " + err.code + ")" : ""));
     return;
   }
   events = evRes.data.map(toLocal);
