@@ -90,9 +90,18 @@ async function signIn() {
 async function signOut() {
   await sb.auth.signOut();
 }
+let currentEmail = null;
 sb.auth.onAuthStateChange((_event, session) => {
-  if (session) showApp(); else showLogin();
+  if (session) { currentEmail = session.user.email; showApp(); } else { currentEmail = null; showLogin(); }
 });
+function renderAvatar() {
+  const el = document.getElementById("whoAvatar");
+  if (!el || !currentEmail) return;
+  const letter = currentEmail.trim().charAt(0).toUpperCase();
+  el.textContent = letter;
+  el.title = "Inloggad som " + currentEmail;
+  el.onclick = () => showPage("settings");
+}
 function showLogin() {
   document.getElementById("app").classList.add("hidden");
   document.getElementById("login").classList.remove("hidden");
@@ -151,7 +160,8 @@ async function deleteEvent(id) {
   await loadEvents();
 }
 async function saveSettings(patch) {
-  const { error } = await sb.from("settings").update(patch).eq("id", settingsId);
+  const row = Object.assign({ id: settingsId, kid_names: kids, intervals: intervals }, patch);
+  const { error } = await sb.from("settings").upsert(row);
   if (error) { toast("Kunde inte spara inställningen: " + error.message); return; }
   await loadAll();
 }
@@ -296,7 +306,11 @@ async function saveEdit() {
     patch.issue = document.getElementById("ed_issue").value || null;
     patch.counts = document.getElementById("ed_counts").value === "1";
   }
-  const { error } = await sb.from("events").update(patch).eq("id", e.id);
+  const row = Object.assign({
+    id: e.id, kid: e.kid, kind: e.kind, value: e.value, name: e.name,
+    form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts
+  }, patch);
+  const { error } = await sb.from("events").upsert(row);
   if (error) { toast("Kunde inte spara ändringen: " + error.message); return; }
   closeModal();
   await loadEvents();
@@ -396,6 +410,7 @@ function renderTop() {
 }
 function renderAll() {
   if (document.getElementById("app").classList.contains("hidden")) return;
+  renderAvatar();
   const onSettings = renderTop();
   renderTabs();
   renderBanner();
