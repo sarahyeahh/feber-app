@@ -451,6 +451,7 @@ function renderTop() {
   document.getElementById("settingsView").classList.toggle("hidden", !onSettings);
   document.getElementById("overview").classList.toggle("hidden", onSettings || state.kid !== -1);
   document.getElementById("kidView").classList.toggle("hidden", onSettings || state.kid < 0);
+  document.body.className = onSettings ? "kid-settings" : state.kid === -1 ? "kid-all" : "kid-" + state.kid;
   return onSettings;
 }
 function renderAll() {

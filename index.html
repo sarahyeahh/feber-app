@@ -6,10 +6,13 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Feber och medicin</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#6b7385;--accent:#3b6fd8;--warn:#d9822b;--ok:#2e9e6a;--bad:#c94242;--border:#e2e5ec;box-sizing:border-box}
-@media(prefers-color-scheme:dark){:root{--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445}}
+:root{color-scheme:dark;--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445;--c-temp:#6d97f0;--c-diaper:#d99a4a;--c-med:#3dbb82;--c-status:#f0a050;--c-timeline:#9aa3b5;box-sizing:border-box}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0px);transition:background-color .25s ease}
+body.kid-0{--bg:#101b2e;--card:#182740;--accent:#6d97f0;--border:#243555}
+body.kid-1{--bg:#271733;--card:#352045;--accent:#c98ae0;--border:#43305a}
+body.kid-all{--bg:#121620;--card:#1c2230}
+body.kid-settings{--bg:#15181f;--card:#1f242e}
 header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--border);padding:12px 16px;z-index:5}
 .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 h1{font-size:18px;margin:0}
@@ -18,8 +21,19 @@ h1{font-size:18px;margin:0}
 .kid-btn.active{border-color:var(--accent);background:var(--accent);color:#fff}
 .kid-btn.all{flex:0 0 auto;font-size:15px}
 main{padding:14px 16px 90px;max-width:560px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px;transition:background-color .25s ease,border-color .25s ease}
 .card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+details.card{padding:0;border-left:4px solid transparent}
+details.card .card-body{padding:4px 14px 14px}
+details.card>summary{cursor:pointer;list-style:none;padding:14px;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text);display:flex;justify-content:space-between;align-items:center}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"\25B8";color:var(--muted);transition:transform .2s ease;font-size:14px}
+details.card[open]>summary::after{transform:rotate(90deg)}
+details.card.card-temp{border-left-color:var(--c-temp)}
+details.card.card-diaper{border-left-color:var(--c-diaper)}
+details.card.card-med{border-left-color:var(--c-med)}
+details.card.card-status{border-left-color:var(--c-status)}
+details.card.card-timeline{border-left-color:var(--c-timeline)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 button{font-family:inherit}
 button.chip{padding:12px 14px;font-size:16px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
@@ -89,8 +103,9 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
     <section id="overview"></section>
 
     <section id="kidView" class="hidden">
-      <div class="card">
-        <h2>Logga temperatur</h2>
+      <details class="card card-temp" open>
+        <summary>🌡️ Logga temperatur</summary>
+        <div class="card-body">
         <label>Temperatur (°C)</label>
         <div class="stepper">
           <button class="stepbtn" onclick="stepFever(-0.1)">-0,1</button>
@@ -101,10 +116,12 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <div class="timebox"><input id="time_fever" type="time" oninput="onTimeInput('fever')"><button class="chip" onclick="setNow('fever')">Nu</button></div>
         <div class="note" id="hint_fever"></div>
         <button class="primary" onclick="logFever()">Spara temperatur</button>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2>Logga blöja</h2>
+      <details class="card card-diaper">
+        <summary>🧷 Logga blöja</summary>
+        <div class="card-body">
         <label>Konsistens</label><div class="row" id="consistencyChips"></div>
         <label>Mängd</label><div class="row" id="amountChips"></div>
         <label>Klockslag</label>
@@ -112,10 +129,12 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <label>Given av</label><div class="row" id="diaperGiverChips"></div>
         <div class="note" id="hint_diaper"></div>
         <button class="primary" onclick="logDiaper()">Spara blöja</button>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2>Logga medicin</h2>
+      <details class="card card-med" open>
+        <summary>💊 Logga medicin</summary>
+        <div class="card-body">
         <label>Läkemedel</label><div class="row" id="medChips"></div>
         <label>Form</label><div class="row" id="formChips"></div>
         <div id="doseArea"></div>
@@ -124,15 +143,21 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <label>Given av</label><div class="row" id="giverChips"></div>
         <div class="note" id="hint_med"></div>
         <button class="primary" onclick="logMed()">Spara medicin</button>
-      </div>
+        </div>
+      </details>
 
-      <div class="card"><h2>Status just nu</h2><div id="statusList"></div></div>
+      <details class="card card-status" open>
+        <summary>📋 Status just nu</summary>
+        <div class="card-body" id="statusList"></div>
+      </details>
 
-      <div class="card">
-        <h2>Tidslinje</h2>
+      <details class="card card-timeline" open>
+        <summary>🕒 Tidslinje</summary>
+        <div class="card-body">
         <div class="note" style="margin:0 0 6px">Tryck på en rad för att ändra eller ta bort.</div>
         <ul class="timeline" id="timeline"></ul>
-      </div>
+        </div>
+      </details>
     </section>
 
     <section id="settingsView" class="hidden">
