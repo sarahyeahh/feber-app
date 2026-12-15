@@ -11,7 +11,9 @@ const MEDS = {
   "Ipren":   { forms: ["Flytande", "Supp"], suppMg: [60, 125] },
   "Microlax":{ forms: ["Klyster"] }
 };
-const GIVERS = ["Jag", "David"];
+let GIVERS = ["Person 1", "Person 2"];
+const CONSISTENCIES = ["Lös", "Mjuk", "Fast", "Hård"];
+const AMOUNTS = ["Lite", "Medel", "Mycket"];
 
 // ===== Tillstånd (speglar databasen) =====
 let kids = ["Barn 1", "Barn 2"];
@@ -19,8 +21,8 @@ let intervals = { "Alvedon": 4, "Ipren": 6, "Microlax": null };
 let settingsId = 1;
 let events = [];
 let state = { kid: -1, page: "main" };
-let sel = { med: null, form: null, dose: null, ml: 0, giver: 0 };
-let timeTouched = { fever: false, med: false };
+let sel = { med: null, form: null, dose: null, ml: 0, giver: 0, consistency: null, amount: null, diaperGiver: 0 };
+let timeTouched = { fever: false, med: false, diaper: false };
 let editingId = null;
 let lastSaved = null;
 let toastTimer, channel;
@@ -48,7 +50,7 @@ function resolveTime(w) {
   return d;
 }
 function updateTimeHints() {
-  ["fever", "med"].forEach(w => {
+  ["fever", "med", "diaper"].forEach(w => {
     const inp = document.getElementById("time_" + w);
     if (!timeTouched[w]) inp.value = nowHHMM();
     const d = resolveTime(w);
@@ -115,7 +117,7 @@ async function showApp() {
 
 // ===== Data: läsa, spara och synka =====
 function toLocal(r) {
-  return { id: r.id, kid: r.kid, kind: r.kind, value: r.value === null ? null : Number(r.value), name: r.name, form: r.form, dose: r.dose, giver: r.giver, issue: r.issue, counts: r.counts, edited: r.edited, at: new Date(r.at) };
+  return { id: r.id, kid: r.kid, kind: r.kind, value: r.value === null ? null : Number(r.value), name: r.name, form: r.form, dose: r.dose, giver: r.giver, issue: r.issue, counts: r.counts, edited: r.edited, consistency: r.consistency, amount: r.amount, at: new Date(r.at) };
 }
 async function loadAll() {
   const [evRes, stRes] = await Promise.all([
@@ -131,6 +133,7 @@ async function loadAll() {
   if (stRes.data) {
     kids = stRes.data.kid_names;
     intervals = stRes.data.intervals;
+    GIVERS = stRes.data.giver_names || GIVERS;
     settingsId = stRes.data.id;
   }
   renderAll();
@@ -160,7 +163,7 @@ async function deleteEvent(id) {
   await loadEvents();
 }
 async function saveSettings(patch) {
-  const row = Object.assign({ id: settingsId, kid_names: kids, intervals: intervals }, patch);
+  const row = Object.assign({ id: settingsId, kid_names: kids, intervals: intervals, giver_names: GIVERS }, patch);
   const { error } = await sb.from("settings").upsert(row);
   if (error) { toast("Kunde inte spara inställningen: " + error.message); return; }
   await loadAll();
@@ -188,7 +191,28 @@ async function logFever() {
   document.getElementById("feverValue").value = "";
   timeTouched.fever = false;
   renderAll();
-  toast(`Feber ${fmtFever(v)} °C sparad för ${kids[k]}`, () => deleteEvent(saved.id));
+  toast(`Temperatur ${fmtFever(v)} °C sparad för ${kids[k]}`, () => deleteEvent(saved.id));
+}
+
+// ===== Blöja =====
+function renderDiaperChips() {
+  chips("consistencyChips", CONSISTENCIES, CONSISTENCIES.indexOf(sel.consistency), i => { sel.consistency = CONSISTENCIES[i]; renderDiaperChips(); });
+  chips("amountChips", AMOUNTS, AMOUNTS.indexOf(sel.amount), i => { sel.amount = AMOUNTS[i]; renderDiaperChips(); });
+  chips("diaperGiverChips", GIVERS, sel.diaperGiver, i => { sel.diaperGiver = i; renderDiaperChips(); });
+}
+async function logDiaper() {
+  const hint = document.getElementById("hint_diaper");
+  if (!sel.consistency) { hint.textContent = "Välj konsistens."; return; }
+  if (!sel.amount) { hint.textContent = "Välj mängd."; return; }
+  const k = state.kid;
+  const saved = await insertEvent({ kid: k, kind: "diaper", consistency: sel.consistency, amount: sel.amount, giver: GIVERS[sel.diaperGiver], at: resolveTime("diaper").toISOString() });
+  if (!saved) return;
+  lastSaved = saved.id;
+  timeTouched.diaper = false;
+  sel.consistency = null; sel.amount = null;
+  renderDiaperChips();
+  renderAll();
+  toast(`Blöja (${saved.consistency.toLowerCase()}, ${saved.amount.toLowerCase()}) sparad för ${kids[k]}`, () => deleteEvent(saved.id));
 }
 
 // ===== Medicin =====
@@ -272,11 +296,16 @@ function openEdit(id) {
   if (!e) return;
   editingId = id;
   const isFever = e.kind === "fever";
+  const isDiaper = e.kind === "diaper";
   const issue = e.form === "Supp" || e.form === "Klyster" ? "Kom ut" : "Kräktes upp";
   document.getElementById("modalBody").innerHTML =
-    `<h2 style="margin:0 0 6px;font-size:20px">${isFever ? "Ändra feber" : "Ändra " + esc(e.name)}</h2>` +
+    `<h2 style="margin:0 0 6px;font-size:20px">${isFever ? "Ändra temperatur" : isDiaper ? "Ändra blöja" : "Ändra " + esc(e.name)}</h2>` +
     (isFever
       ? `<label>Temperatur (°C)</label><input id="ed_val" inputmode="decimal" value="${fmtFever(e.value)}">`
+      : isDiaper
+      ? `<label>Konsistens</label><select id="ed_consistency">${CONSISTENCIES.map(c => `<option ${c === e.consistency ? "selected" : ""}>${c}</option>`).join("")}</select>
+         <label>Mängd</label><select id="ed_amount">${AMOUNTS.map(a => `<option ${a === e.amount ? "selected" : ""}>${a}</option>`).join("")}</select>
+         <label>Given av</label><select id="ed_giver">${GIVERS.map(g => `<option ${g === e.giver ? "selected" : ""}>${g}</option>`).join("")}</select>`
       : `<label>Dos</label><input id="ed_val" value="${esc(e.dose)}">
          <label>Given av</label><select id="ed_giver">${GIVERS.map(g => `<option ${g === e.giver ? "selected" : ""}>${g}</option>`).join("")}</select>
          <label>Hände något med dosen?</label><select id="ed_issue"><option value="">Nej</option><option value="${issue}" ${e.issue ? "selected" : ""}>${issue}</option></select>
@@ -299,6 +328,10 @@ async function saveEdit() {
     const n = parseFloat(v.replace(",", "."));
     if (isNaN(n) || n < 30 || n > 45) { toast("Temperaturen måste vara mellan 30 och 45."); return; }
     patch.value = n;
+  } else if (e.kind === "diaper") {
+    patch.consistency = document.getElementById("ed_consistency").value;
+    patch.amount = document.getElementById("ed_amount").value;
+    patch.giver = document.getElementById("ed_giver").value;
   } else {
     if (!v) return;
     patch.dose = clean(v);
@@ -308,7 +341,8 @@ async function saveEdit() {
   }
   const row = Object.assign({
     id: e.id, kid: e.kid, kind: e.kind, value: e.value, name: e.name,
-    form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts
+    form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts,
+    consistency: e.consistency, amount: e.amount
   }, patch);
   const { error } = await sb.from("events").upsert(row);
   if (error) { toast("Kunde inte spara ändringen: " + error.message); return; }
@@ -319,7 +353,7 @@ async function saveEdit() {
 function confirmDelete() {
   const e = events.find(x => x.id === editingId);
   if (!e) return;
-  const copy = { kid: e.kid, kind: e.kind, value: e.value, name: e.name, form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts, at: e.at.toISOString() };
+  const copy = { kid: e.kid, kind: e.kind, value: e.value, name: e.name, form: e.form, dose: e.dose, giver: e.giver, issue: e.issue, counts: e.counts, consistency: e.consistency, amount: e.amount, at: e.at.toISOString() };
   const id = e.id;
   closeModal();
   deleteEvent(id).then(() => toast("Händelsen är borttagen", async () => { await insertEvent(copy); }));
@@ -363,7 +397,7 @@ function renderOverview() {
   kids.forEach((kid, i) => {
     const lf = lastFever(i), card = document.createElement("div");
     card.className = "card"; card.style.cursor = "pointer";
-    card.innerHTML = `<h2>${esc(kid)}</h2><div class="med-meta">Senaste feber: ${lf ? fmtFever(lf.value) + " °C, " + ago(lf.at) : "ingen"}</div>` +
+    card.innerHTML = `<h2>${esc(kid)}</h2><div class="med-meta">Senaste temperatur: ${lf ? fmtFever(lf.value) + " °C, " + ago(lf.at) : "ingen"}</div>` +
       Object.keys(MEDS).map(n => medRow(i, n, false)).join("");
     card.onclick = () => { state.kid = i; renderAll(); };
     el.appendChild(card);
@@ -376,7 +410,9 @@ function renderKid() {
   const tl = document.getElementById("timeline");
   tl.innerHTML = ev.length ? ev.map(e => {
     const text = e.kind === "fever"
-      ? `Feber ${fmtFever(e.value)} °C`
+      ? `Temperatur ${fmtFever(e.value)} °C`
+      : e.kind === "diaper"
+      ? `Blöja: ${esc(e.consistency.toLowerCase())}, ${esc(e.amount.toLowerCase())}, av ${esc(e.giver)}`
       : `${esc(e.name)} ${esc(e.dose)}, ${esc(e.form.toLowerCase())}, av ${esc(e.giver)}`;
     const tags = (e.edited ? ' <span class="tag">(ändrad)</span>' : "") +
       (e.issue ? ` <span class="tag warnt">(${esc(e.issue.toLowerCase())}${e.counts === false ? ", räknas inte" : ""})</span>` : "");
@@ -388,6 +424,8 @@ function renderKid() {
 function renderSettings() {
   document.getElementById("kidNames").innerHTML = kids.map((nm, i) =>
     `<label>Barn ${i + 1}</label><input maxlength="20" value="${esc(nm)}" onchange="changeName(${i}, this.value)">`).join("");
+  document.getElementById("giverNames").innerHTML = GIVERS.map((nm, i) =>
+    `<label>Person ${i + 1}</label><input maxlength="20" value="${esc(nm)}" onchange="changeGiver(${i}, this.value)">`).join("");
   document.getElementById("intervals").innerHTML = Object.keys(MEDS).map(n =>
     `<label>${n}</label><input inputmode="decimal" placeholder="timmar" value="${intervals[n] == null ? "" : String(intervals[n]).replace(".", ",")}" onchange="changeInterval('${n}', this.value)">`).join("");
 }
@@ -395,6 +433,11 @@ function changeName(i, v) {
   const next = [...kids];
   next[i] = clean(v.trim()).slice(0, 20) || "Barn " + (i + 1);
   saveSettings({ kid_names: next });
+}
+function changeGiver(i, v) {
+  const next = [...GIVERS];
+  next[i] = clean(v.trim()).slice(0, 20) || "Person " + (i + 1);
+  saveSettings({ giver_names: next });
 }
 function changeInterval(n, v) {
   const next = { ...intervals, [n]: parseFloat(String(v).replace(",", ".")) || null };
@@ -416,7 +459,7 @@ function renderAll() {
   renderBanner();
   if (onSettings) renderSettings();
   else if (state.kid === -1) renderOverview();
-  else { renderChips(); renderKid(); updateTimeHints(); }
+  else { renderChips(); renderDiaperChips(); renderKid(); updateTimeHints(); }
 }
 
 renderDose();
