@@ -80,7 +80,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="hdr"><h1>Feber och medicin</h1><div style="display:flex;gap:8px;align-items:center"><div id="whoAvatar" class="avatar"></div><button class="chip" onclick="showPage('settings')">Inställningar</button></div></div>
+    <div class="hdr"><h1>Feber och medicin</h1><div style="display:flex;gap:8px;align-items:center"><div id="whoAvatar" class="avatar"></div><button class="chip" style="font-size:20px;padding:10px 14px" title="Inställningar" aria-label="Inställningar" onclick="showPage('settings')">⚙️</button></div></div>
     <div class="kids" id="kidTabs"></div>
   </header>
   <main>
@@ -90,7 +90,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 
     <section id="kidView" class="hidden">
       <div class="card">
-        <h2>Logga feber</h2>
+        <h2>Logga temperatur</h2>
         <label>Temperatur (°C)</label>
         <div class="stepper">
           <button class="stepbtn" onclick="stepFever(-0.1)">-0,1</button>
@@ -100,7 +100,18 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <label>Klockslag</label>
         <div class="timebox"><input id="time_fever" type="time" oninput="onTimeInput('fever')"><button class="chip" onclick="setNow('fever')">Nu</button></div>
         <div class="note" id="hint_fever"></div>
-        <button class="primary" onclick="logFever()">Spara feber</button>
+        <button class="primary" onclick="logFever()">Spara temperatur</button>
+      </div>
+
+      <div class="card">
+        <h2>Logga blöja</h2>
+        <label>Konsistens</label><div class="row" id="consistencyChips"></div>
+        <label>Mängd</label><div class="row" id="amountChips"></div>
+        <label>Klockslag</label>
+        <div class="timebox"><input id="time_diaper" type="time" oninput="onTimeInput('diaper')"><button class="chip" onclick="setNow('diaper')">Nu</button></div>
+        <label>Given av</label><div class="row" id="diaperGiverChips"></div>
+        <div class="note" id="hint_diaper"></div>
+        <button class="primary" onclick="logDiaper()">Spara blöja</button>
       </div>
 
       <div class="card">
@@ -129,6 +140,11 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <h2>Barnens namn</h2>
         <div id="kidNames"></div>
         <div class="note">Använd gärna förnamn eller smeknamn. Namnen syns för er båda.</div>
+      </div>
+      <div class="card">
+        <h2>Vem loggar?</h2>
+        <div id="giverNames"></div>
+        <div class="note">Skriv in era riktiga namn här, så syns rätt namn på båda telefonerna när ni loggar något.</div>
       </div>
       <div class="card">
         <h2>Intervall enligt förpackningen (timmar)</h2>
