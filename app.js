@@ -9,7 +9,9 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const MEDS = {
   "Alvedon": { forms: ["Tablett", "Flytande", "Supp"], suppMg: [60, 125] },
   "Ipren":   { forms: ["Flytande", "Supp"], suppMg: [60, 125] },
-  "Microlax":{ forms: ["Klyster"] }
+  "Microlax":{ forms: ["Klyster"] },
+  "Makrogol":{ forms: ["Påse"] },
+  "Bisolvon":{ forms: ["Mixtur"] }
 };
 let GIVERS = ["Person 1", "Person 2"];
 const CONSISTENCIES = ["Lös", "Mjuk", "Fast", "Hård"];
@@ -17,7 +19,7 @@ const AMOUNTS = ["Lite", "Medel", "Mycket"];
 
 // ===== Tillstånd (speglar databasen) =====
 let kids = ["Barn 1", "Barn 2"];
-let intervals = { "Alvedon": 4, "Ipren": 6, "Microlax": null };
+let intervals = { "Alvedon": 4, "Ipren": 6, "Microlax": null, "Makrogol": 12, "Bisolvon": 8 };
 let settingsId = 1;
 let events = [];
 let state = { kid: -1, page: "main" };
