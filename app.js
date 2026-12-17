@@ -20,6 +20,8 @@ const AMOUNTS = ["Lite", "Medel", "Mycket"];
 // ===== Tillstånd (speglar databasen) =====
 let kids = ["Barn 1", "Barn 2"];
 let intervals = { "Alvedon": 4, "Ipren": 6, "Microlax": null, "Makrogol": 12, "Bisolvon": 8 };
+let diaperEnabled = [true, true];
+let feverThreshold = 38.0;
 let settingsId = 1;
 let events = [];
 let state = { kid: -1, page: "main" };
@@ -62,6 +64,29 @@ function updateTimeHints() {
 function onTimeInput(w) { timeTouched[w] = true; updateTimeHints(); }
 function setNow(w) { timeTouched[w] = false; updateTimeHints(); }
 const toLocalInput = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+function getMyGiver() {
+  try { const v = localStorage.getItem("myGiverName"); if (v && GIVERS.includes(v)) return v; } catch (e) {}
+  return GIVERS[0];
+}
+function setMyGiver(name) {
+  try { localStorage.setItem("myGiverName", name); } catch (e) {}
+  renderSettings();
+}
+function flashSave(btnId) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  const card = btn.closest("details.card") || btn.closest(".card");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "✓ Sparat";
+  if (card) card.classList.add("card-saved");
+  setTimeout(() => {
+    btn.disabled = false;
+    btn.textContent = old;
+    if (card) card.classList.remove("card-saved");
+  }, 900);
+}
 
 function toast(msg, undo) {
   const t = document.getElementById("toast");
@@ -136,6 +161,8 @@ async function loadAll() {
     kids = stRes.data.kid_names;
     intervals = stRes.data.intervals;
     GIVERS = stRes.data.giver_names || GIVERS;
+    diaperEnabled = stRes.data.diaper_enabled || diaperEnabled;
+    if (stRes.data.fever_threshold != null) feverThreshold = Number(stRes.data.fever_threshold);
     settingsId = stRes.data.id;
   }
   renderAll();
@@ -165,7 +192,7 @@ async function deleteEvent(id) {
   await loadEvents();
 }
 async function saveSettings(patch) {
-  const row = Object.assign({ id: settingsId, kid_names: kids, intervals: intervals, giver_names: GIVERS }, patch);
+  const row = Object.assign({ id: settingsId, kid_names: kids, intervals: intervals, giver_names: GIVERS, diaper_enabled: diaperEnabled, fever_threshold: feverThreshold }, patch);
   const { error } = await sb.from("settings").upsert(row);
   if (error) { toast("Kunde inte spara inställningen: " + error.message); return; }
   await loadAll();
@@ -190,6 +217,7 @@ async function logFever() {
   const saved = await insertEvent({ kid: k, kind: "fever", value: v, at: resolveTime("fever").toISOString() });
   if (!saved) return;
   lastSaved = saved.id;
+  flashSave("feverSaveBtn");
   document.getElementById("feverValue").value = "";
   timeTouched.fever = false;
   renderAll();
@@ -200,16 +228,16 @@ async function logFever() {
 function renderDiaperChips() {
   chips("consistencyChips", CONSISTENCIES, CONSISTENCIES.indexOf(sel.consistency), i => { sel.consistency = CONSISTENCIES[i]; renderDiaperChips(); });
   chips("amountChips", AMOUNTS, AMOUNTS.indexOf(sel.amount), i => { sel.amount = AMOUNTS[i]; renderDiaperChips(); });
-  chips("diaperGiverChips", GIVERS, sel.diaperGiver, i => { sel.diaperGiver = i; renderDiaperChips(); });
 }
 async function logDiaper() {
   const hint = document.getElementById("hint_diaper");
   if (!sel.consistency) { hint.textContent = "Välj konsistens."; return; }
   if (!sel.amount) { hint.textContent = "Välj mängd."; return; }
   const k = state.kid;
-  const saved = await insertEvent({ kid: k, kind: "diaper", consistency: sel.consistency, amount: sel.amount, giver: GIVERS[sel.diaperGiver], at: resolveTime("diaper").toISOString() });
+  const saved = await insertEvent({ kid: k, kind: "diaper", consistency: sel.consistency, amount: sel.amount, giver: getMyGiver(), at: resolveTime("diaper").toISOString() });
   if (!saved) return;
   lastSaved = saved.id;
+  flashSave("diaperSaveBtn");
   timeTouched.diaper = false;
   sel.consistency = null; sel.amount = null;
   renderDiaperChips();
@@ -254,7 +282,6 @@ function renderChips() {
     sel.form = forms[i]; sel.dose = sel.form === "Klyster" ? "1 tub" : null; sel.ml = 0;
     renderChips(); renderDose();
   });
-  chips("giverChips", GIVERS, sel.giver, i => { sel.giver = i; renderChips(); });
 }
 function pickDose(v) { sel.dose = v; renderDose(); }
 function stepMl(d) {
@@ -283,9 +310,10 @@ async function logMed() {
   if (!sel.form) { hint.textContent = "Välj form."; return; }
   if (!sel.dose) { hint.textContent = "Välj styrka eller mängd."; return; }
   const k = state.kid;
-  const saved = await insertEvent({ kid: k, kind: "med", name: sel.med, form: sel.form, dose: sel.dose, giver: GIVERS[sel.giver], counts: true, at: resolveTime("med").toISOString() });
+  const saved = await insertEvent({ kid: k, kind: "med", name: sel.med, form: sel.form, dose: sel.dose, giver: getMyGiver(), counts: true, at: resolveTime("med").toISOString() });
   if (!saved) return;
   lastSaved = saved.id;
+  flashSave("medSaveBtn");
   timeTouched.med = false;
   sel.med = null; sel.form = null; sel.dose = null; sel.ml = 0;
   renderChips(); renderDose(); renderAll();
@@ -407,6 +435,9 @@ function renderOverview() {
 }
 function renderKid() {
   const k = state.kid;
+  const dCard = document.getElementById("diaperCard");
+  if (dCard) dCard.classList.toggle("hidden", diaperEnabled[k] === false);
+  renderDashboard(k);
   document.getElementById("statusList").innerHTML = Object.keys(MEDS).map(n => medRow(k, n, true)).join("");
   const ev = events.filter(e => e.kid === k).sort((a, b) => b.at - a.at);
   const tl = document.getElementById("timeline");
@@ -423,6 +454,75 @@ function renderKid() {
   }).join("") : '<li class="tag">Inga händelser ännu</li>';
   tl.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openEdit(li.dataset.id));
 }
+// ===== Översikt / dashboard =====
+function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+function streakDays(predicate) {
+  let count = 0, day = new Date(); day.setHours(0, 0, 0, 0);
+  while (predicate(day)) { count++; day = new Date(day.getTime() - 86400000); }
+  return count;
+}
+function renderDashboard(k) {
+  const el = document.getElementById("dashboardBody");
+  if (!el) return;
+  const feverStreak = streakDays(day => events.some(e => e.kind === "fever" && e.kid === k && e.value >= feverThreshold && sameDay(e.at, day)));
+  let html = `<div class="status"><div class="med-name">Feber i rad (≥ ${String(feverThreshold).replace(".", ",")}°)</div><span class="badge ${feverStreak > 0 ? "wait" : "ok"}">${feverStreak > 0 ? feverStreak + " dagar" : "Ingen just nu"}</span></div>`;
+  Object.keys(MEDS).forEach(n => {
+    const s = streakDays(day => events.some(e => e.kind === "med" && e.kid === k && e.name === n && sameDay(e.at, day)));
+    if (s > 0) html += `<div class="status"><div class="med-name">${esc(n)} i rad</div><span class="badge wait">${s} dagar</span></div>`;
+  });
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); return d; });
+  const bars = days.map(d => {
+    const vals = events.filter(e => e.kind === "fever" && e.kid === k && sameDay(e.at, d)).map(e => e.value);
+    const v = vals.length ? Math.max(...vals) : null;
+    const h = v ? Math.max(6, Math.min(40, (v - 36) * 20)) : 4;
+    const color = v == null ? "var(--border)" : v >= 38.5 ? "var(--bad)" : v >= 37.5 ? "var(--warn)" : "var(--ok)";
+    const lbl = ["sö", "må", "ti", "on", "to", "fr", "lö"][d.getDay()];
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1"><div style="width:14px;height:${h}px;background:${color};border-radius:4px"></div><div class="tag">${lbl}</div></div>`;
+  }).join("");
+  html += `<div class="note" style="margin-top:10px">Högsta temperatur per dag, senaste 7 dagarna</div><div style="display:flex;gap:4px;align-items:flex-end;height:50px;margin-top:6px">${bars}</div>`;
+  el.innerHTML = html;
+}
+
+// ===== Sammanfattning / export =====
+function buildExportRows(k) {
+  return events.filter(e => e.kid === k).sort((a, b) => a.at - b.at);
+}
+function eventText(e) {
+  return e.kind === "fever" ? `Temperatur ${fmtFever(e.value)} °C`
+    : e.kind === "diaper" ? `Blöja: ${esc((e.consistency || "").toLowerCase())}, ${esc((e.amount || "").toLowerCase())}`
+    : `${esc(e.name)} ${esc(e.dose)}, ${esc((e.form || "").toLowerCase())}`;
+}
+function renderExport() {
+  const kidsToShow = state.kid === -1 ? kids.map((_, i) => i) : [state.kid];
+  let html = "";
+  kidsToShow.forEach(ki => {
+    html += `<h2 style="margin-top:18px">${esc(kids[ki])}</h2>`;
+    const ev = buildExportRows(ki);
+    if (!ev.length) { html += `<div class="note">Inga händelser loggade.</div>`; return; }
+    let lastDay = "";
+    ev.forEach(e => {
+      const dk = e.at.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" });
+      if (dk !== lastDay) { html += `<div style="font-weight:700;margin-top:10px">${dk}</div>`; lastDay = dk; }
+      html += `<div style="padding:4px 0;border-bottom:1px solid var(--border)">${fmtTime(e.at)} — ${eventText(e)}</div>`;
+    });
+  });
+  document.getElementById("exportBody").innerHTML = html;
+}
+function exportPlainText() {
+  const kidsToShow = state.kid === -1 ? kids.map((_, i) => i) : [state.kid];
+  let txt = "";
+  kidsToShow.forEach(ki => {
+    txt += kids[ki] + "\n" + "=".repeat(kids[ki].length) + "\n";
+    buildExportRows(ki).forEach(e => { txt += e.at.toLocaleString("sv-SE") + " — " + eventText(e).replace(/<[^>]+>/g, "") + "\n"; });
+    txt += "\n";
+  });
+  return txt;
+}
+async function copyExportText() {
+  try { await navigator.clipboard.writeText(exportPlainText()); toast("Kopierat till urklipp"); }
+  catch (e) { toast("Kunde inte kopiera automatiskt. Markera texten manuellt i stället."); }
+}
+
 function renderSettings() {
   document.getElementById("kidNames").innerHTML = kids.map((nm, i) =>
     `<label>Barn ${i + 1}</label><input maxlength="20" value="${esc(nm)}" onchange="changeName(${i}, this.value)">`).join("");
@@ -430,6 +530,24 @@ function renderSettings() {
     `<label>Person ${i + 1}</label><input maxlength="20" value="${esc(nm)}" onchange="changeGiver(${i}, this.value)">`).join("");
   document.getElementById("intervals").innerHTML = Object.keys(MEDS).map(n =>
     `<label>${n}</label><input inputmode="decimal" placeholder="timmar" value="${intervals[n] == null ? "" : String(intervals[n]).replace(".", ",")}" onchange="changeInterval('${n}', this.value)">`).join("");
+  const ft = document.getElementById("feverThresholdInput");
+  if (ft && document.activeElement !== ft) ft.value = String(feverThreshold).replace(".", ",");
+  const my = getMyGiver();
+  document.getElementById("myGiver").innerHTML = GIVERS.map(nm =>
+    `<button class="chip ${my === nm ? "sel" : ""}" onclick="setMyGiver('${esc(nm).replace(/'/g, "\\'")}')">${esc(nm)}</button>`).join("");
+  document.getElementById("diaperToggle").innerHTML = kids.map((nm, i) => {
+    const on = diaperEnabled[i] !== false;
+    return `<button class="chip ${on ? "sel" : ""}" onclick="toggleDiaper(${i})">${esc(nm)}: ${on ? "På" : "Av"}</button>`;
+  }).join("");
+}
+function changeFeverThreshold(v) {
+  const n = parseFloat(String(v).replace(",", "."));
+  saveSettings({ fever_threshold: isNaN(n) ? 38.0 : n });
+}
+function toggleDiaper(i) {
+  const next = [...diaperEnabled];
+  next[i] = !(next[i] !== false);
+  saveSettings({ diaper_enabled: next });
 }
 function changeName(i, v) {
   const next = [...kids];
@@ -448,19 +566,22 @@ function changeInterval(n, v) {
 function showPage(p) { state.page = p; renderAll(); }
 function renderTop() {
   const onSettings = state.page === "settings";
+  const onExport = state.page === "export";
   document.getElementById("settingsView").classList.toggle("hidden", !onSettings);
-  document.getElementById("overview").classList.toggle("hidden", onSettings || state.kid !== -1);
-  document.getElementById("kidView").classList.toggle("hidden", onSettings || state.kid < 0);
+  document.getElementById("exportView").classList.toggle("hidden", !onExport);
+  document.getElementById("overview").classList.toggle("hidden", onSettings || onExport || state.kid !== -1);
+  document.getElementById("kidView").classList.toggle("hidden", onSettings || onExport || state.kid < 0);
   document.body.className = onSettings ? "kid-settings" : state.kid === -1 ? "kid-all" : "kid-" + state.kid;
-  return onSettings;
+  return { onSettings, onExport };
 }
 function renderAll() {
   if (document.getElementById("app").classList.contains("hidden")) return;
   renderAvatar();
-  const onSettings = renderTop();
+  const { onSettings, onExport } = renderTop();
   renderTabs();
   renderBanner();
   if (onSettings) renderSettings();
+  else if (onExport) renderExport();
   else if (state.kid === -1) renderOverview();
   else { renderChips(); renderDiaperChips(); renderKid(); updateTimeHints(); }
 }
