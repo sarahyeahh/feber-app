@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Feber och medicin</title>
 <style>
-:root{color-scheme:dark;--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445;--c-temp:#6d97f0;--c-diaper:#d99a4a;--c-med:#3dbb82;--c-status:#f0a050;--c-timeline:#9aa3b5;box-sizing:border-box}
+:root{color-scheme:dark;--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445;--c-temp:#6d97f0;--c-diaper:#d99a4a;--c-med:#3dbb82;--c-status:#f0a050;--c-timeline:#9aa3b5;--c-dash:#7aa6c9;box-sizing:border-box}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0px);transition:background-color .25s ease}
 body.kid-0{--bg:#101b2e;--card:#182740;--accent:#6d97f0;--border:#243555}
@@ -36,6 +36,7 @@ details.card.card-status{border-left-color:var(--c-status)}
 details.card.card-timeline{border-left-color:var(--c-timeline)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 button{font-family:inherit}
+button,summary{touch-action:manipulation}
 button.chip{padding:12px 14px;font-size:16px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
 button.chip.sel{background:var(--accent);border-color:var(--accent);color:#fff}
 button.stepbtn{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 2px 0 rgba(0,0,0,.25);width:72px;height:58px;font-size:22px;flex:0 0 auto;border-radius:12px;border:none;cursor:pointer}
@@ -75,6 +76,18 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 @keyframes fl{from{background:rgba(46,158,106,.4)}to{background:transparent}}
 .flash{animation:fl 2.5s ease-out}
 .avatar{width:36px;height:36px;border-radius:999px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 auto;cursor:pointer;user-select:none}
+.iconbtn{width:40px;height:40px;border-radius:999px;background:var(--border);border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.35);flex:0 0 auto}
+.iconbtn svg{width:19px;height:19px;stroke:var(--text);fill:none;stroke-width:1.8}
+.iconbtn:active{transform:translateY(1px);box-shadow:none}
+details.card.card-dash{border-left-color:var(--c-dash)}
+@keyframes cardsaved{0%{box-shadow:0 0 0 3px var(--ok)}100%{box-shadow:0 0 0 0 transparent}}
+.card-saved{animation:cardsaved 1s ease-out}
+@media print{
+  body *{visibility:hidden}
+  #exportView,#exportView *{visibility:visible}
+  #exportView{position:absolute;left:0;top:0;width:100%;background:#fff;color:#000}
+  .no-print{display:none!important}
+}
 .hidden{display:none!important}
 </style>
 </head>
@@ -94,7 +107,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="hdr"><h1>Feber och medicin</h1><div style="display:flex;gap:8px;align-items:center"><div id="whoAvatar" class="avatar"></div><button class="chip" style="font-size:20px;padding:10px 14px" title="Inställningar" aria-label="Inställningar" onclick="showPage('settings')">⚙️</button></div></div>
+    <div class="hdr"><h1>Feber och medicin</h1><div style="display:flex;gap:8px;align-items:center"><div id="whoAvatar" class="avatar"></div><button class="iconbtn" title="Sammanfattning för läkare" aria-label="Sammanfattning" onclick="showPage('export')"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M8 9h3"/></svg></button><button class="iconbtn" title="Inställningar" aria-label="Inställningar" onclick="showPage('settings')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.97 7.97 0 000-2l2-1.5-2-3.4-2.4.8a8 8 0 00-1.7-1l-.4-2.5h-4l-.4 2.5a8 8 0 00-1.7 1l-2.4-.8-2 3.4 2 1.5a7.97 7.97 0 000 2l-2 1.5 2 3.4 2.4-.8a8 8 0 001.7 1l.4 2.5h4l.4-2.5a8 8 0 001.7-1l2.4.8 2-3.4-2-1.5z"/></svg></button></div></div>
     <div class="kids" id="kidTabs"></div>
   </header>
   <main>
@@ -115,20 +128,19 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <label>Klockslag</label>
         <div class="timebox"><input id="time_fever" type="time" oninput="onTimeInput('fever')"><button class="chip" onclick="setNow('fever')">Nu</button></div>
         <div class="note" id="hint_fever"></div>
-        <button class="primary" onclick="logFever()">Spara temperatur</button>
+        <button class="primary" id="feverSaveBtn" onclick="logFever()">Spara temperatur</button>
         </div>
       </details>
 
-      <details class="card card-diaper">
+      <details class="card card-diaper" id="diaperCard">
         <summary>🧷 Logga blöja</summary>
         <div class="card-body">
         <label>Konsistens</label><div class="row" id="consistencyChips"></div>
         <label>Mängd</label><div class="row" id="amountChips"></div>
         <label>Klockslag</label>
         <div class="timebox"><input id="time_diaper" type="time" oninput="onTimeInput('diaper')"><button class="chip" onclick="setNow('diaper')">Nu</button></div>
-        <label>Given av</label><div class="row" id="diaperGiverChips"></div>
         <div class="note" id="hint_diaper"></div>
-        <button class="primary" onclick="logDiaper()">Spara blöja</button>
+        <button class="primary" id="diaperSaveBtn" onclick="logDiaper()">Spara blöja</button>
         </div>
       </details>
 
@@ -140,10 +152,14 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <div id="doseArea"></div>
         <label>Klockslag</label>
         <div class="timebox"><input id="time_med" type="time" oninput="onTimeInput('med')"><button class="chip" onclick="setNow('med')">Nu</button></div>
-        <label>Given av</label><div class="row" id="giverChips"></div>
         <div class="note" id="hint_med"></div>
-        <button class="primary" onclick="logMed()">Spara medicin</button>
+        <button class="primary" id="medSaveBtn" onclick="logMed()">Spara medicin</button>
         </div>
+      </details>
+
+      <details class="card card-dash" open>
+        <summary>📊 Översikt</summary>
+        <div class="card-body" id="dashboardBody"></div>
       </details>
 
       <details class="card card-status" open>
@@ -172,6 +188,22 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <div class="note">Skriv in era riktiga namn här, så syns rätt namn på båda telefonerna när ni loggar något.</div>
       </div>
       <div class="card">
+        <h2>Feberstatistik</h2>
+        <label>Från vilken temperatur ska en dag räknas som en "feberdag" i Översikten?</label>
+        <input id="feverThresholdInput" inputmode="decimal" placeholder="38,0" oninput="changeFeverThreshold(this.value)">
+        <div class="note">Delas mellan båda telefonerna. Påverkar bara streaken i Översikt-kortet, inget annat.</div>
+      </div>
+      <div class="card">
+        <h2>Den här telefonen</h2>
+        <div class="row" id="myGiver"></div>
+        <div class="note">Vem loggar från den här telefonen? Då slipper ni välja det varje gång, men ni kan alltid rätta det i efterhand genom att trycka på en rad i tidslinjen.</div>
+      </div>
+      <div class="card">
+        <h2>Blöjloggning per barn</h2>
+        <div class="row" id="diaperToggle"></div>
+        <div class="note">Stäng av för ett barn som inte använder blöja längre, så försvinner det kortet för det barnet.</div>
+      </div>
+      <div class="card">
         <h2>Intervall enligt förpackningen (timmar)</h2>
         <div id="intervals"></div>
         <div class="note">Kontrollera mot bipacksedeln. Tomt fält betyder att ingen nedräkning visas.</div>
@@ -180,6 +212,19 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
         <h2>Konto</h2>
         <button class="primary ghost" onclick="showPage('main')">Tillbaka</button>
         <button class="primary ghost" onclick="signOut()">Logga ut</button>
+      </div>
+    </section>
+
+    <section id="exportView" class="hidden">
+      <div class="card">
+        <h2>Sammanfattning</h2>
+        <div class="row no-print">
+          <button class="chip" onclick="window.print()">🖨️ Skriv ut / Spara som PDF</button>
+          <button class="chip" onclick="copyExportText()">📋 Kopiera som text</button>
+          <button class="chip" onclick="showPage('main')">Tillbaka</button>
+        </div>
+        <div class="note no-print">Välj barn i menyn högst upp. "Båda" visar en sammanfattning för båda barnen.</div>
+        <div id="exportBody" style="margin-top:12px"></div>
       </div>
     </section>
 
