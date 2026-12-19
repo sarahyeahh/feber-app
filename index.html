@@ -63,6 +63,9 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 .badge.none{background:var(--bg);color:var(--muted)}
 .timeline{padding:0;margin:0}
 .timeline li{list-style:none;padding:12px 6px;border-bottom:1px solid var(--border);font-size:15px;cursor:pointer;border-radius:8px}
+.timeline li.t-fever{border-left:3px solid var(--c-temp);padding-left:10px}
+.timeline li.t-med{border-left:3px solid var(--c-med);padding-left:10px}
+.timeline li.t-diaper{border-left:3px solid var(--c-diaper);padding-left:10px}
 .tag{font-size:12px;color:var(--muted)}
 .note{font-size:13px;color:var(--muted);margin-top:8px}
 .help{background:rgba(217,130,43,.12);border:1px solid var(--warn);border-radius:12px;padding:12px;font-size:14px;margin-top:6px}
@@ -171,6 +174,7 @@ details.card.card-dash{border-left-color:var(--c-dash)}
         <summary>🕒 Tidslinje</summary>
         <div class="card-body">
         <div class="note" style="margin:0 0 6px">Tryck på en rad för att ändra eller ta bort.</div>
+        <div class="row" id="timelineFilter" style="margin-bottom:8px"></div>
         <ul class="timeline" id="timeline"></ul>
         </div>
       </details>
