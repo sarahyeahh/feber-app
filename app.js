@@ -13,6 +13,8 @@ const MEDS = {
   "Makrogol":{ forms: ["Påse"] },
   "Bisolvon":{ forms: ["Mixtur"] }
 };
+const MED_COLORS = ["#8b5cf6", "#ec4899", "#d97706", "#0ea5e9", "#64748b"];
+function medColor(n) { return MED_COLORS[Object.keys(MEDS).indexOf(n) % MED_COLORS.length]; }
 let GIVERS = ["Person 1", "Person 2"];
 const CONSISTENCIES = ["Lös", "Mjuk", "Fast", "Hård"];
 const AMOUNTS = ["Lite", "Medel", "Mycket"];
@@ -45,6 +47,13 @@ function ago(d) {
   if (m < 60) return `för ${m} min sedan`;
   const h = Math.floor(m / 60), r = m % 60;
   return r ? `för ${h} tim ${r} min sedan` : `för ${h} tim sedan`;
+}
+function until(d) {
+  const m = Math.round((d - Date.now()) / 60000);
+  if (m <= 0) return "0 min";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} tim ${r} min` : `${h} tim`;
 }
 function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 function resolveTime(w) {
@@ -201,6 +210,12 @@ async function saveSettings(patch) {
 
 // ===== Feber =====
 function lastFever(k) { return events.filter(e => e.kind === "fever" && e.kid === k).sort((a, b) => b.at - a.at)[0]; }
+function updateFeverPlaceholder() {
+  const el = document.getElementById("feverValue");
+  if (!el) return;
+  const last = lastFever(state.kid);
+  el.placeholder = last ? fmtFever(last.value) : "37,8";
+}
 function stepFever(d) {
   const el = document.getElementById("feverValue");
   let v = parseFloat(el.value.replace(",", "."));
@@ -257,7 +272,7 @@ function nextInfo(k, n) {
   if (!last) return { text: "Ej given", cls: "none" };
   const next = new Date(last.at.getTime() + iv * 3600000);
   if (next <= new Date()) return { text: "Kan ges nu", cls: "ok", ready: true, next, last };
-  return { text: "Tidigast kl " + fmtTime(next), cls: "wait", next, last };
+  return { text: "Om " + until(next), cls: "wait", next, last };
 }
 function chips(id, items, s, fn) {
   const c = document.getElementById(id); c.innerHTML = "";
@@ -394,8 +409,9 @@ function confirmDelete() {
 function medRow(k, n, full) {
   const last = lastMed(k, n), i = nextInfo(k, n), any = lastAny(k, n);
   const meta = last ? `${ago(last.at)} (${fmtTime(last.at)})${full ? `, ${esc(last.dose)}, av ${esc(last.giver)}` : `, av ${esc(last.giver)}`}` : "Inte given";
+  const nextLine = i.next && !i.ready ? `<div class="med-meta">Nästa tidigast kl ${fmtTime(i.next)}</div>` : "";
   const obs = any && any.issue ? `<div class="med-meta warnt">Obs: ${esc(any.issue.toLowerCase())} kl ${fmtTime(any.at)}${any.counts === false ? ", räknas inte" : ", räknas som given"}</div>` : "";
-  return `<div class="status"><div><div class="med-name">${n}</div><div class="med-meta">${meta}</div>${obs}</div><span class="badge ${i.cls}">${i.text}</span></div>`;
+  return `<div class="status"><div><div class="med-name">${n}</div><div class="med-meta">${meta}</div>${nextLine}${obs}</div><span class="badge ${i.cls}">${i.text}</span></div>`;
 }
 function renderBanner() {
   const items = [];
@@ -403,7 +419,7 @@ function renderBanner() {
     const i = nextInfo(k, n);
     if (!i.next) return;
     if (i.ready && Date.now() - i.last.at < 86400000) items.push({ ready: true, t: i.next, h: `${esc(n)}, ${esc(kid)}: kan ges nu (senast kl ${fmtTime(i.last.at)})` });
-    else if (!i.ready) items.push({ ready: false, t: i.next, h: `${esc(n)}, ${esc(kid)}: tidigast kl ${fmtTime(i.next)}` });
+    else if (!i.ready) items.push({ ready: false, t: i.next, h: `${esc(n)}, ${esc(kid)}: om ${until(i.next)} (kl ${fmtTime(i.next)})` });
   }));
   items.sort((a, b) => (b.ready - a.ready) || (a.t - b.t));
   document.getElementById("alerts").innerHTML = items.map(i => `<div class="bi ${i.ready ? "ready" : "wait"}">${i.h}</div>`).join("");
@@ -436,7 +452,7 @@ function renderOverview() {
 }
 function toggleTimelineFilter(kind) { timelineFilter[kind] = !timelineFilter[kind]; renderKid(); }
 function renderTimelineFilter() {
-  const labels = { fever: "🌡️ Temp", med: "💊 Medicin", diaper: "🧧 Blöja" };
+  const labels = { fever: "🌡️ Temp", med: "💊 Medicin", diaper: "🧷 Blöja" };
   document.getElementById("timelineFilter").innerHTML = Object.keys(labels).map(k =>
     `<button class="chip ${timelineFilter[k] ? "sel" : ""}" onclick="toggleTimelineFilter('${k}')">${labels[k]}</button>`).join("");
 }
@@ -446,6 +462,7 @@ function renderKid() {
   if (dCard) dCard.classList.toggle("hidden", diaperEnabled[k] === false);
   renderDashboard(k);
   renderTimelineFilter();
+  updateFeverPlaceholder();
   document.getElementById("statusList").innerHTML = Object.keys(MEDS).map(n => medRow(k, n, true)).join("");
   let ev = events.filter(e => e.kid === k).sort((a, b) => b.at - a.at);
   ev = ev.filter(e => timelineFilter[e.kind]);
@@ -470,6 +487,36 @@ function streakDays(predicate) {
   while (predicate(day)) { count++; day = new Date(day.getTime() - 86400000); }
   return count;
 }
+function todayCurveHTML(k) {
+  const today = new Date();
+  const fevers = events.filter(e => e.kind === "fever" && e.kid === k && sameDay(e.at, today)).sort((a, b) => a.at - b.at);
+  if (fevers.length < 2) {
+    return `<div class="note" style="margin-top:12px">Dagens temperaturkurva</div><div class="note">Logga minst två mätningar idag för att se en kurva.</div>`;
+  }
+  const meds = events.filter(e => e.kind === "med" && e.kid === k && sameDay(e.at, today));
+  const W = 300, H = 70;
+  const hoursOf = d => d.getHours() + d.getMinutes() / 60;
+  const x = h => (h / 24) * W;
+  const y = v => H - (Math.max(36, Math.min(40, v)) - 36) / 4 * H;
+  const yOk = y(37.5), yWarn = y(38.5);
+  const bands =
+    `<rect x="0" y="${yOk}" width="${W}" height="${H - yOk}" fill="var(--ok)" opacity=".15"/>` +
+    `<rect x="0" y="${yWarn}" width="${W}" height="${yOk - yWarn}" fill="var(--warn)" opacity=".15"/>` +
+    `<rect x="0" y="0" width="${W}" height="${yWarn}" fill="var(--bad)" opacity=".15"/>`;
+  const medLines = meds.map(e => {
+    const hx = x(hoursOf(e.at)), c = medColor(e.name);
+    return `<line x1="${hx}" y1="0" x2="${hx}" y2="${H}" stroke="${c}" stroke-width="1.5" stroke-dasharray="3,3" opacity=".8"/>` +
+      `<circle cx="${hx}" cy="6" r="6" fill="${c}"/><text x="${hx}" y="8.5" font-size="7" fill="#fff" text-anchor="middle" font-weight="700">${esc(e.name.charAt(0))}</text>`;
+  }).join("");
+  const pts = fevers.map(e => `${x(hoursOf(e.at))},${y(e.value)}`).join(" ");
+  const dots = fevers.map(e => `<circle cx="${x(hoursOf(e.at))}" cy="${y(e.value)}" r="3" fill="var(--c-temp)" stroke="var(--bg)" stroke-width="1"/>`).join("");
+  const labels = ["00", "06", "12", "18", "24"].map(l => `<span class="tag">${l}</span>`).join("");
+  const medNames = [...new Set(meds.map(e => e.name))];
+  const medLegend = medNames.length ? `<div class="note" style="margin-top:4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">${medNames.map(n => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${medColor(n)}"></span>${esc(n)}</span>`).join("")}</div>` : "";
+  return `<div class="note" style="margin-top:12px">Dagens temperaturkurva (strecken visar given medicin)</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block;margin-top:6px" preserveAspectRatio="none">${bands}${medLines}<polyline points="${pts}" fill="none" stroke="var(--c-temp)" stroke-width="2"/>${dots}</svg>
+    <div style="display:flex;justify-content:space-between;margin-top:2px">${labels}</div>${medLegend}`;
+}
 function renderDashboard(k) {
   const el = document.getElementById("dashboardBody");
   if (!el) return;
@@ -482,6 +529,7 @@ function renderDashboard(k) {
   } else {
     html += `<div class="note">Ingen medicin given senaste 24 timmarna</div>`;
   }
+  html += todayCurveHTML(k);
   const feverStreak = streakDays(day => events.some(e => e.kind === "fever" && e.kid === k && e.value >= feverThreshold && sameDay(e.at, day)));
   html += `<div class="note" style="margin-top:12px">I rad, dagar</div>`;
   html += `<div class="status"><div class="med-name">Feber (≥ ${String(feverThreshold).replace(".", ",")}°)</div><span class="badge ${feverStreak > 0 ? "wait" : "ok"}">${feverStreak > 0 ? feverStreak + " dagar" : "Ingen just nu"}</span></div>`;
