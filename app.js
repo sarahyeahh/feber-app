@@ -27,6 +27,7 @@ let events = [];
 let state = { kid: -1, page: "main" };
 let sel = { med: null, form: null, dose: null, ml: 0, giver: 0, consistency: null, amount: null, diaperGiver: 0 };
 let timeTouched = { fever: false, med: false, diaper: false };
+let timelineFilter = { fever: true, med: true, diaper: true };
 let editingId = null;
 let lastSaved = null;
 let toastTimer, channel;
@@ -433,13 +434,21 @@ function renderOverview() {
     el.appendChild(card);
   });
 }
+function toggleTimelineFilter(kind) { timelineFilter[kind] = !timelineFilter[kind]; renderKid(); }
+function renderTimelineFilter() {
+  const labels = { fever: "🌡️ Temp", med: "💊 Medicin", diaper: "🧧 Blöja" };
+  document.getElementById("timelineFilter").innerHTML = Object.keys(labels).map(k =>
+    `<button class="chip ${timelineFilter[k] ? "sel" : ""}" onclick="toggleTimelineFilter('${k}')">${labels[k]}</button>`).join("");
+}
 function renderKid() {
   const k = state.kid;
   const dCard = document.getElementById("diaperCard");
   if (dCard) dCard.classList.toggle("hidden", diaperEnabled[k] === false);
   renderDashboard(k);
+  renderTimelineFilter();
   document.getElementById("statusList").innerHTML = Object.keys(MEDS).map(n => medRow(k, n, true)).join("");
-  const ev = events.filter(e => e.kid === k).sort((a, b) => b.at - a.at);
+  let ev = events.filter(e => e.kid === k).sort((a, b) => b.at - a.at);
+  ev = ev.filter(e => timelineFilter[e.kind]);
   const tl = document.getElementById("timeline");
   tl.innerHTML = ev.length ? ev.map(e => {
     const text = e.kind === "fever"
@@ -450,8 +459,8 @@ function renderKid() {
     const tags = (e.edited ? ' <span class="tag">(ändrad)</span>' : "") +
       (e.issue ? ` <span class="tag warnt">(${esc(e.issue.toLowerCase())}${e.counts === false ? ", räknas inte" : ""})</span>` : "");
     const day = dayWord(e.at) === "idag" ? "" : "igår ";
-    return `<li class="${e.id === lastSaved ? "flash" : ""}" data-id="${e.id}"><span class="tag">${day}${fmtTime(e.at)}</span> &nbsp;${text}${tags}</li>`;
-  }).join("") : '<li class="tag">Inga händelser ännu</li>';
+    return `<li class="t-${e.kind} ${e.id === lastSaved ? "flash" : ""}" data-id="${e.id}"><span class="tag">${day}${fmtTime(e.at)}</span> &nbsp;${text}${tags}</li>`;
+  }).join("") : '<li class="tag">Inga händelser matchar filtret</li>';
   tl.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openEdit(li.dataset.id));
 }
 // ===== Översikt / dashboard =====
@@ -464,11 +473,21 @@ function streakDays(predicate) {
 function renderDashboard(k) {
   const el = document.getElementById("dashboardBody");
   if (!el) return;
+  const now = Date.now();
+  const counts24h = Object.keys(MEDS).map(n => ({ n, c: events.filter(e => e.kind === "med" && e.kid === k && e.name === n && (now - e.at) <= 86400000).length })).filter(x => x.c > 0);
+  let html = "";
+  if (counts24h.length) {
+    html += `<div class="note" style="margin-bottom:4px">Senaste 24 timmarna</div>`;
+    counts24h.forEach(x => { html += `<div class="status"><div class="med-name">${esc(x.n)}</div><span class="badge wait">${x.c} ${x.c === 1 ? "gång" : "ggr"}</span></div>`; });
+  } else {
+    html += `<div class="note">Ingen medicin given senaste 24 timmarna</div>`;
+  }
   const feverStreak = streakDays(day => events.some(e => e.kind === "fever" && e.kid === k && e.value >= feverThreshold && sameDay(e.at, day)));
-  let html = `<div class="status"><div class="med-name">Feber i rad (≥ ${String(feverThreshold).replace(".", ",")}°)</div><span class="badge ${feverStreak > 0 ? "wait" : "ok"}">${feverStreak > 0 ? feverStreak + " dagar" : "Ingen just nu"}</span></div>`;
+  html += `<div class="note" style="margin-top:12px">I rad, dagar</div>`;
+  html += `<div class="status"><div class="med-name">Feber (≥ ${String(feverThreshold).replace(".", ",")}°)</div><span class="badge ${feverStreak > 0 ? "wait" : "ok"}">${feverStreak > 0 ? feverStreak + " dagar" : "Ingen just nu"}</span></div>`;
   Object.keys(MEDS).forEach(n => {
     const s = streakDays(day => events.some(e => e.kind === "med" && e.kid === k && e.name === n && sameDay(e.at, day)));
-    if (s > 0) html += `<div class="status"><div class="med-name">${esc(n)} i rad</div><span class="badge wait">${s} dagar</span></div>`;
+    if (s > 0) html += `<div class="status"><div class="med-name">${esc(n)}</div><span class="badge wait">${s} dagar</span></div>`;
   });
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); return d; });
   const bars = days.map(d => {
@@ -477,9 +496,10 @@ function renderDashboard(k) {
     const h = v ? Math.max(6, Math.min(40, (v - 36) * 20)) : 4;
     const color = v == null ? "var(--border)" : v >= 38.5 ? "var(--bad)" : v >= 37.5 ? "var(--warn)" : "var(--ok)";
     const lbl = ["sö", "må", "ti", "on", "to", "fr", "lö"][d.getDay()];
-    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1"><div style="width:14px;height:${h}px;background:${color};border-radius:4px"></div><div class="tag">${lbl}</div></div>`;
+    const valLbl = v ? fmtFever(v) : "–";
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1"><div class="tag" style="font-size:11px">${valLbl}</div><div style="width:14px;height:${h}px;background:${color};border-radius:4px"></div><div class="tag">${lbl}</div></div>`;
   }).join("");
-  html += `<div class="note" style="margin-top:10px">Högsta temperatur per dag, senaste 7 dagarna</div><div style="display:flex;gap:4px;align-items:flex-end;height:50px;margin-top:6px">${bars}</div>`;
+  html += `<div class="note" style="margin-top:12px">Högsta temperatur per dag, senaste 7 dagarna (siffran är graderna, – betyder ingen mätning)</div><div style="display:flex;gap:4px;align-items:flex-end;height:70px;margin-top:6px">${bars}</div><div class="note" style="margin-top:4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--ok)"></span>under 37,5°</span><span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--warn)"></span>37,5–38,4°</span><span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--bad)"></span>38,5° eller mer</span></div>`;
   el.innerHTML = html;
 }
 
