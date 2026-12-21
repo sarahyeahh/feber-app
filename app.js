@@ -15,6 +15,8 @@ const MEDS = {
 };
 const MED_COLORS = ["#8b5cf6", "#ec4899", "#d97706", "#0ea5e9", "#64748b"];
 function medColor(n) { return MED_COLORS[Object.keys(MEDS).indexOf(n) % MED_COLORS.length]; }
+const KID_COLORS = ["#6d97f0", "#c98ae0"];
+function kidColor(k) { return KID_COLORS[k % KID_COLORS.length]; }
 let GIVERS = ["Person 1", "Person 2"];
 const CONSISTENCIES = ["Lös", "Mjuk", "Fast", "Hård"];
 const AMOUNTS = ["Lite", "Medel", "Mycket"];
@@ -271,8 +273,10 @@ function nextInfo(k, n) {
   if (!iv) return { text: "Intervall ej ifyllt", cls: "none" };
   if (!last) return { text: "Ej given", cls: "none" };
   const next = new Date(last.at.getTime() + iv * 3600000);
-  if (next <= new Date()) return { text: "Kan ges nu", cls: "ok", ready: true, next, last };
-  return { text: "Om " + until(next), cls: "wait", next, last };
+  const msLeft = next - Date.now();
+  if (msLeft <= 0) return { text: "Kan ges nu", cls: "ok", ready: true, next, last };
+  const soon = msLeft <= 3600000;
+  return { text: "Om " + until(next), cls: soon ? "soon" : "wait", soon, next, last };
 }
 function chips(id, items, s, fn) {
   const c = document.getElementById(id); c.innerHTML = "";
@@ -414,15 +418,19 @@ function medRow(k, n, full) {
   return `<div class="status"><div><div class="med-name">${n}</div><div class="med-meta">${meta}</div>${nextLine}${obs}</div><span class="badge ${i.cls}">${i.text}</span></div>`;
 }
 function renderBanner() {
-  const items = [];
+  const ready = [], pending = [];
   kids.forEach((kid, k) => Object.keys(MEDS).forEach(n => {
     const i = nextInfo(k, n);
     if (!i.next) return;
-    if (i.ready && Date.now() - i.last.at < 86400000) items.push({ ready: true, t: i.next, h: `${esc(n)}, ${esc(kid)}: kan ges nu (senast kl ${fmtTime(i.last.at)})` });
-    else if (!i.ready) items.push({ ready: false, t: i.next, h: `${esc(n)}, ${esc(kid)}: om ${until(i.next)} (kl ${fmtTime(i.next)})` });
+    if (i.ready && Date.now() - i.last.at < 86400000) ready.push({ k, kid, n, i });
+    else if (!i.ready) pending.push({ k, kid, n, i });
   }));
-  items.sort((a, b) => (b.ready - a.ready) || (a.t - b.t));
-  document.getElementById("alerts").innerHTML = items.map(i => `<div class="bi ${i.ready ? "ready" : "wait"}">${i.h}</div>`).join("");
+  pending.sort((a, b) => a.i.next - b.i.next);
+  let html = ready.map(r => `<div class="bi ready"><div class="bi-ready-row"><div><div class="bi-med"><span class="bi-med-badge" style="background:${medColor(r.n)}">${esc(r.n)}</span> <span class="bi-kid-text" style="color:${kidColor(r.k)}">${esc(r.kid)}</span></div><div class="bi-time">Gavs senast kl ${fmtTime(r.i.last.at)}</div></div><div class="bi-now-badge">Nu</div></div></div>`).join("");
+  if (pending.length) {
+    html += `<div class="bi-group-label">Kommande</div>` + pending.map(p => `<div class="bi-line"><span class="bi-dot" style="background:${medColor(p.n)}"></span><span class="bi-med">${esc(p.n)}</span><span class="bi-kid-text" style="color:${kidColor(p.k)}">${esc(p.kid)}</span><span class="bi-time ${p.i.soon ? "soon" : "wait"}">om ${until(p.i.next)} (kl ${fmtTime(p.i.next)})</span></div>`).join("");
+  }
+  document.getElementById("alerts").innerHTML = html;
 }
 function renderTabs() {
   const el = document.getElementById("kidTabs"); el.innerHTML = "";
