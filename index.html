@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Feber och medicin</title>
 <style>
-:root{color-scheme:dark;--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--border:#2c3445;--c-temp:#6d97f0;--c-diaper:#d99a4a;--c-med:#3dbb82;--c-status:#f0a050;--c-timeline:#9aa3b5;--c-dash:#7aa6c9;box-sizing:border-box}
+:root{color-scheme:dark;--bg:#121620;--card:#1c2230;--text:#eef1f7;--muted:#9aa3b5;--accent:#6d97f0;--warn:#f0a050;--ok:#3dbb82;--bad:#e06a6a;--soon:#e0c050;--border:#2c3445;--c-temp:#6d97f0;--c-diaper:#d99a4a;--c-med:#3dbb82;--c-status:#f0a050;--c-timeline:#9aa3b5;--c-dash:#7aa6c9;box-sizing:border-box}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:env(safe-area-inset-bottom,0px);transition:background-color .25s ease}
 body.kid-0{--bg:#101b2e;--card:#182740;--accent:#6d97f0;--border:#243555}
@@ -59,6 +59,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 .warnt{color:var(--warn);font-weight:700}
 .badge{font-size:13px;font-weight:700;padding:6px 10px;border-radius:999px;white-space:nowrap}
 .badge.ok{background:rgba(46,158,106,.15);color:var(--ok)}
+.badge.soon{background:rgba(224,192,80,.15);color:var(--soon)}
 .badge.wait{background:rgba(217,130,43,.15);color:var(--warn)}
 .badge.none{background:var(--bg);color:var(--muted)}
 .timeline{padding:0;margin:0}
@@ -69,9 +70,23 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
 .tag{font-size:12px;color:var(--muted)}
 .note{font-size:13px;color:var(--muted);margin-top:8px}
 .help{background:rgba(217,130,43,.12);border:1px solid var(--warn);border-radius:12px;padding:12px;font-size:14px;margin-top:6px}
-.bi{padding:12px 14px;border-radius:12px;margin-bottom:8px;font-weight:600}
-.bi.ready{background:var(--ok);color:#fff;font-size:17px}
-.bi.wait{background:rgba(217,130,43,.15);color:var(--warn);font-size:15px}
+.bi{padding:12px 14px;border-radius:12px;margin-bottom:8px}
+.bi.ready{background:rgba(61,187,130,.14);border:1px solid rgba(61,187,130,.4)}
+.bi-ready-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bi-now-badge{font-size:14px;font-weight:600;color:#fff;background:var(--ok);padding:5px 14px;border-radius:999px;flex:0 0 auto}
+.bi-med{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px}
+.bi-med-badge{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;color:#fff}
+.bi-kid-text{font-size:13px;font-weight:700}
+.bi.ready .bi-time{color:var(--ok)}
+.bi-time{font-size:13px;font-weight:500;opacity:.85;margin-top:2px}
+.bi-group-label{display:inline-block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 8px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06)}
+.bi-line{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;margin-bottom:4px;font-size:14px;background:var(--bg)}
+.bi-line .bi-med{font-size:14px;font-weight:700;gap:0;flex:0 0 auto}
+.bi-dot{width:8px;height:8px;border-radius:999px;flex:0 0 auto}
+.bi-line .bi-kid-text{font-size:12px}
+.bi-line .bi-time{margin-left:auto;font-size:12px;opacity:.8}
+.bi-line .bi-time.soon{color:var(--soon);opacity:1;font-weight:700}
+.bi-line .bi-time.wait{color:var(--muted)}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:14px 16px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:20;font-weight:600;max-width:528px;margin:0 auto}
 .toast button{background:none;border:none;color:inherit;text-decoration:underline;font-size:16px;font-weight:700;cursor:pointer}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:flex;align-items:flex-end;justify-content:center}
