@@ -490,18 +490,34 @@ function renderKid() {
 }
 // ===== Översikt / dashboard =====
 function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+let curveDay = { 0: 0, 1: 0 };
+function shiftCurveDay(k, delta) {
+  const next = curveDay[k] + delta;
+  if (next > 0) return;
+  curveDay[k] = next;
+  renderDashboard(k);
+}
+function curveDateLabel(offset) {
+  if (offset === 0) return "Idag";
+  if (offset === -1) return "Igår";
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  const days = ["sön", "mån", "tis", "ons", "tors", "fre", "lör"];
+  return `${days[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+}
 function streakDays(predicate) {
   let count = 0, day = new Date(); day.setHours(0, 0, 0, 0);
   while (predicate(day)) { count++; day = new Date(day.getTime() - 86400000); }
   return count;
 }
 function todayCurveHTML(k) {
-  const today = new Date();
-  const fevers = events.filter(e => e.kind === "fever" && e.kid === k && sameDay(e.at, today)).sort((a, b) => a.at - b.at);
+  const offset = curveDay[k] || 0;
+  const target = new Date(); target.setDate(target.getDate() + offset);
+  const nav = `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button class="chip" style="padding:6px 10px" onclick="shiftCurveDay(${k},-1)">◀</button><div class="note" style="margin:0;font-weight:700;color:var(--text)">${curveDateLabel(offset)}</div><button class="chip" style="padding:6px 10px;${offset >= 0 ? "visibility:hidden" : ""}" onclick="shiftCurveDay(${k},1)">▶</button></div>`;
+  const fevers = events.filter(e => e.kind === "fever" && e.kid === k && sameDay(e.at, target)).sort((a, b) => a.at - b.at);
   if (fevers.length < 2) {
-    return `<div class="note" style="margin-top:12px">Dagens temperaturkurva</div><div class="note">Logga minst två mätningar idag för att se en kurva.</div>`;
+    return nav + `<div class="note">Logga minst två mätningar den dagen för att se en kurva.</div>`;
   }
-  const meds = events.filter(e => e.kind === "med" && e.kid === k && sameDay(e.at, today));
+  const meds = events.filter(e => e.kind === "med" && e.kid === k && sameDay(e.at, target));
   const W = 300, H = 70;
   const hoursOf = d => d.getHours() + d.getMinutes() / 60;
   const x = h => (h / 24) * W;
@@ -521,8 +537,7 @@ function todayCurveHTML(k) {
   const labels = ["00", "06", "12", "18", "24"].map(l => `<span class="tag">${l}</span>`).join("");
   const medNames = [...new Set(meds.map(e => e.name))];
   const medLegend = medNames.length ? `<div class="note" style="margin-top:4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">${medNames.map(n => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${medColor(n)}"></span>${esc(n)}</span>`).join("")}</div>` : "";
-  return `<div class="note" style="margin-top:12px">Dagens temperaturkurva (strecken visar given medicin)</div>
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block;margin-top:6px" preserveAspectRatio="none">${bands}${medLines}<polyline points="${pts}" fill="none" stroke="var(--c-temp)" stroke-width="2"/>${dots}</svg>
+  return nav + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block;margin-top:6px" preserveAspectRatio="none">${bands}${medLines}<polyline points="${pts}" fill="none" stroke="var(--c-temp)" stroke-width="2"/>${dots}</svg>
     <div style="display:flex;justify-content:space-between;margin-top:2px">${labels}</div>${medLegend}`;
 }
 function renderDashboard(k) {
